@@ -3,6 +3,8 @@ package com.wailmaw.entity;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.level.Level;
@@ -53,9 +55,10 @@ public final class WailmawNavigation extends GroundPathNavigation {
             return;
         }
         int next = path.getNextNodeIndex();
+        WailmawEntity me = (WailmawEntity) mob;
         for (int i = Math.min(path.getNodeCount() - 1, next + 8); i > next; i--) {
             Vec3 to = path.getEntityPosAtNode(mob, i);
-            if (straight(to)) {
+            if (me.swims() ? openWater(to) : straight(to) && (me.maySmash() || clear(to, next, i))) {
                 path.setNextNodeIndex(i);
                 mob.getMoveControl().setWantedPosition(to.x, to.y, to.z, speedModifier);
                 return;
@@ -91,9 +94,47 @@ public final class WailmawNavigation extends GroundPathNavigation {
         return true;
     }
 
+    private boolean openWater(Vec3 to) {
+        Vec3 d = to.subtract(mob.position()).multiply(1, 0, 1);
+        AABB box = mob.getDimensions(mob.getPose()).makeBoundingBox(mob.position()).deflate(0.05);
+        int steps = Mth.ceil(d.length() / 0.5);
+        for (int i = 1; i <= steps; i++) {
+            Vec3 at = mob.position().add(d.scale((double) i / steps));
+            BlockPos p = BlockPos.containing(at.x, at.y + 0.5, at.z);
+            if (level.getFluidState(p).isEmpty() || !level.noCollision(mob, box.move(at.subtract(mob.position())))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // a shortcut must not lead under lower branches than the path does
+    private boolean clear(Vec3 to, int from, int until) {
+        int room = Branches.TALL;
+        for (int i = from; i <= until; i++) {
+            var n = path.getNode(i);
+            room = Math.min(room, Branches.room(level, n.x, n.y, n.z));
+        }
+        Vec3 d = to.subtract(mob.position());
+        int steps = Mth.ceil(d.horizontalDistance() / 0.5);
+        for (int i = 1; i <= steps; i++) {
+            BlockPos p = BlockPos.containing(
+                mob
+                    .position()
+                    .add(d.scale((double) i / steps))
+                    .add(0, 0.3, 0)
+            );
+            if (Branches.room(level, p.getX(), p.getY(), p.getZ()) < room) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static final class Evaluator extends WalkNodeEvaluator {
 
         private boolean smashing;
+        private boolean tearing;
         private WailmawEntity creature;
 
         @Override
@@ -101,10 +142,27 @@ public final class WailmawNavigation extends GroundPathNavigation {
             super.prepare(level, entity);
             creature = (WailmawEntity) entity;
             smashing = creature.maySmash();
+            tearing = creature.mayTear();
             entityWidth = 1;
             entityDepth = 1;
             // it can go on all fours, 2 blocks are enough
-            entityHeight = creature.getState().hunting() ? 2 : 3;
+            entityHeight = 2;
+        }
+
+        // roaming: an open way is best, crawling is slower, tearing takes long and houses are left alone
+        private float effort(Node n) {
+            int room = Branches.room(currentContext.level(), n.x, n.y, n.z);
+            if (room == 2 && !currentContext.getBlockState(new BlockPos(n.x, n.y + 2, n.z)).is(BlockTags.LEAVES)) {
+                return -1;
+            }
+            float effort = room >= Branches.TALL ? 0 : room > 3 ? 0.5F : room >= 2 ? 1.2F : 7;
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                int side = Branches.room(currentContext.level(), n.x + d.getStepX(), n.y + 1, n.z + d.getStepZ());
+                if (side < Branches.TALL - 1) {
+                    effort += 0.25F;
+                }
+            }
+            return effort;
         }
 
         // vanilla won't step up with something overhead
@@ -120,7 +178,14 @@ public final class WailmawNavigation extends GroundPathNavigation {
             PathType from
         ) {
             Node node = super.findAcceptedNode(x, y, z, climb, floor, direction, from);
-            if (node != null || climb <= 0 || !creature.getState().hunting()) {
+            if (!creature.getState().hunting()) {
+                if (node != null && node.costMalus >= 0) {
+                    float effort = effort(node);
+                    node.costMalus = effort < 0 ? effort : Math.max(node.costMalus, effort);
+                }
+                return node;
+            }
+            if (node != null || climb <= 0) {
                 return node;
             }
             Node up = super.findAcceptedNode(x, y + 1, z, climb - 1, floor, direction, from);
@@ -138,8 +203,16 @@ public final class WailmawNavigation extends GroundPathNavigation {
         @Override
         public PathType getPathType(PathfindingContext context, int x, int y, int z) {
             PathType type = super.getPathType(context, x, y, z);
-            if (type == PathType.LEAVES && !smashing) {
-                return PathType.OPEN;
+            if (tearing && type == PathType.WALKABLE) {
+                BlockPos below = new BlockPos(x, y - 1, z);
+                return context.getBlockState(below).is(BlockTags.LEAVES) ? PathType.OPEN : type;
+            }
+            if (tearing && type == PathType.LEAVES && !smashing) {
+                BlockPos below = new BlockPos(x, y - 1, z);
+                BlockState ground = context.getBlockState(below);
+                boolean floor =
+                    !ground.is(BlockTags.LEAVES) && !ground.getCollisionShape(context.level(), below).isEmpty();
+                return floor ? PathType.WALKABLE : PathType.OPEN;
             }
             if (smashing && type != PathType.OPEN && type != PathType.WALKABLE) {
                 BlockPos pos = new BlockPos(x, y, z);

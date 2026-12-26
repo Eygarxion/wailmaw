@@ -2,6 +2,8 @@ package com.wailmaw.entity;
 
 import com.wailmaw.WailmawConfig;
 import com.wailmaw.registry.ModContent;
+import java.util.ArrayList;
+import java.util.List;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -32,9 +34,10 @@ class BlockSmasher {
     }
 
     void smashAhead(ServerLevel level, LivingEntity target) {
-        if (!mob.maySmash() || !EventHooks.canEntityGrief(level, mob)) {
+        if (!mayTear(level)) {
             return;
         }
+        breakThrough(level);
         if (smashTimer >= 0) {
             mob.setDeltaMovement(mob.getDeltaMovement().multiply(0.6, 1, 0.6));
             if (--smashTimer < 0 && smashTarget != null) {
@@ -65,16 +68,12 @@ class BlockSmasher {
         ) {
             front = front.minmax(mob.slimBox(mob.position())).expandTowards(0, 1.05, 0); // needs the room above for the step
         }
-        AABB wide = low
-            ? front
-            : new AABB(
-                  front.minX - 0.5,
-                  front.minY + 1.0,
-                  front.minZ - 0.5,
-                  front.maxX + 0.5,
-                  front.minY + 4.6,
-                  front.maxZ + 0.5
-              );
+        // the head and the antlers are far ahead of the feet
+        AABB wide = front
+            .setMinY(front.minY + 1.0)
+            .setMaxY(front.minY + (low ? 4.2 : 4.9))
+            .inflate(0.5, 0, 0.5)
+            .expandTowards(dir.scale(low ? 1.6 : 0.9));
         AABB all = front.minmax(wide).move(0, 0.02, 0);
         for (BlockPos b : BlockPos.betweenClosed(
             BlockPos.containing(all.minX, all.minY, all.minZ),
@@ -105,22 +104,53 @@ class BlockSmasher {
                 return;
             }
             breakBlock(level, b.immutable(), !leaves);
-            if (++broken >= 7) {
+            if (++broken >= 12) {
                 return;
             }
         }
     }
 
+    boolean mayTear(ServerLevel level) {
+        return WailmawConfig.BREAK_BLOCKS.get() && EventHooks.canEntityGrief(level, mob);
+    }
+
+    // treetops don't carry it
+    void breakThrough(ServerLevel level) {
+        if (!mob.onGround()) {
+            return;
+        }
+        AABB feet = mob
+            .slimBox(mob.position())
+            .setMaxY(mob.getY() - 0.05)
+            .setMinY(mob.getY() - 0.1);
+        List<BlockPos> below = new ArrayList<>();
+        for (BlockPos p : BlockPos.betweenClosed(
+            BlockPos.containing(feet.minX, feet.minY, feet.minZ),
+            BlockPos.containing(feet.maxX, feet.maxY, feet.maxZ)
+        )) {
+            BlockState state = level.getBlockState(p);
+            if (state.is(BlockTags.LEAVES)) {
+                below.add(p.immutable());
+            } else if (!state.getCollisionShape(level, p).isEmpty()) {
+                return;
+            }
+        }
+        below.forEach(p -> breakBlock(level, p, false));
+        if (!below.isEmpty()) {
+            mob.playSound(ModContent.TEAR.get(), 1.4F, 0.85F);
+        }
+    }
+
     void tearBranches(ServerLevel level, Vec3 towards) {
-        if (!WailmawConfig.BREAK_BLOCKS.get() || !EventHooks.canEntityGrief(level, mob)) {
+        if (!mayTear(level)) {
             return;
         }
         Vec3 to = towards.subtract(mob.position());
         double l = Math.max(0.01, to.horizontalDistance());
         Vec3 middle = mob.position().add((to.x / l) * 0.9, 3.4, (to.z / l) * 0.9);
         for (BlockPos p : BlockPos.betweenClosed(
-            BlockPos.containing(middle.x - 2.2, middle.y - 1.6, middle.z - 2.2),
-            BlockPos.containing(middle.x + 2.2, middle.y + 1.6, middle.z + 2.2)
+            BlockPos.containing(middle.x - 2.2, middle.y - 3.2, middle.z - 2.2),
+            BlockPos.containing(middle.x + 2.2, middle.y + 2.4, middle.z + 2.2)
         )) {
             if (
                 Mth.square(p.getX() + 0.5 - middle.x) + Mth.square(p.getZ() + 0.5 - middle.z) < 2.3 * 2.3 &&
@@ -131,7 +161,7 @@ class BlockSmasher {
         }
     }
 
-    private void breakBlock(ServerLevel level, BlockPos pos, boolean loud) {
+    void breakBlock(ServerLevel level, BlockPos pos, boolean loud) {
         BlockState st = level.getBlockState(pos);
         if (mob.canSmash(st, pos)) {
             level.destroyBlock(pos, WailmawConfig.DROP_BROKEN_BLOCKS.get(), mob);

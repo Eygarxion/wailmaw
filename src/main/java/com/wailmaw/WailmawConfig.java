@@ -46,7 +46,7 @@ public final class WailmawConfig {
         QUAD_SPEED = b.comment("Speed on all fours.").defineInRange("fourLeggedSpeed", 1.1, 0.3, 2.5);
         ATTACK_DAMAGE = b.comment("Damage per hit (2 = one heart).").defineInRange("attackDamage", 9.0, 0.0, 200.0);
         BREAK_BLOCKS = b
-            .comment("Breaks blocks in the #wailmaw:smashable tag while chasing.")
+            .comment("Tears leaves out of its way, and breaks the rest of #wailmaw:smashable while chasing.")
             .define("breakBlocks", true);
         DROP_BROKEN_BLOCKS = b.comment("Whether broken blocks drop as items.").define("dropBrokenBlocks", true);
         b.pop().push("pets");

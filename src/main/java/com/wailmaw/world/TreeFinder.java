@@ -216,36 +216,11 @@ public final class TreeFinder {
                 room = Math.min(room, free);
             }
         }
+        room = TreeSpot.room(level, cx, cz, base, room);
         if (room < 2) {
             return null;
         }
-        // it leans up to two blocks out, so the leaves further from the trunk count as well
-        for (int dx = -2; dx <= 2; dx++) {
-            for (int dz = -2; dz <= 2; dz++) {
-                int bx = (int) Math.floor(cx + dx);
-                int bz = (int) Math.floor(cz + dz);
-                for (int dy = 1; dy < room; dy++) {
-                    if (level.getBlockState(p.set(bx, base + dy, bz)).is(BlockTags.LEAVES)) {
-                        room = dy;
-                    }
-                }
-            }
-        }
-        if (room < 2) {
-            return null;
-        }
-        return new TreeSpot(cx, cz, base, half, crouch(room));
-    }
-
-    // measured from the peek poses: head and folded antlers stay below the leaves
-    private static float crouch(int room) {
-        return switch (room) {
-            case 2 -> 2.0F;
-            case 3 -> 1.5F;
-            case 4 -> 0.85F;
-            case 5 -> 0.25F;
-            default -> 0.0F;
-        };
+        return new TreeSpot(cx, cz, base, half, TreeSpot.crouch(room));
     }
 
     private static boolean log(BlockState s) {

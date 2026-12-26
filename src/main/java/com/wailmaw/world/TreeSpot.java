@@ -41,7 +41,35 @@ public record TreeSpot(double x, double z, int y, double half, float low) {
     }
 
     public static double headHeight(double low) {
-        return low <= 1 ? 3.45 - 1.05 * low : 2.4 - 0.95 * (low - 1);
+        return low <= 1 ? 3.45 - 1.05 * low : 2.4 - 1.25 * (low - 1);
+    }
+
+    // it leans up to two blocks out, so the leaves further from the trunk count as well
+    public static int room(Level level, double x, double z, int y, int most) {
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        for (int dy = 1; dy < most; dy++) {
+            for (int i = 0; i < 25; i++) {
+                if (
+                    level
+                        .getBlockState(p.set(Mth.floor(x) + (i % 5) - 2, y + dy, Mth.floor(z) + i / 5 - 2))
+                        .is(BlockTags.LEAVES)
+                ) {
+                    return dy;
+                }
+            }
+        }
+        return most;
+    }
+
+    // measured from the stalking poses: head, hands and folded antlers stay below the leaves
+    public static float crouch(int room) {
+        return switch (room) {
+            case 0, 1, 2 -> 2.0F;
+            case 3 -> 1.65F;
+            case 4 -> 1.0F;
+            case 5 -> 0.25F;
+            default -> 0.0F;
+        };
     }
 
     @Nullable
@@ -51,8 +79,9 @@ public record TreeSpot(double x, double z, int y, double half, float low) {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (int dy = 2; dy >= -2; dy--) {
             pos.set(Mth.floor(px), y + dy - 1, Mth.floor(pz));
-            var shape = level.getBlockState(pos).getCollisionShape(level, pos);
-            if (!shape.isEmpty()) {
+            var state = level.getBlockState(pos);
+            var shape = state.getCollisionShape(level, pos);
+            if (!shape.isEmpty() && !state.is(BlockTags.LEAVES)) {
                 double top = pos.getY() + shape.max(Direction.Axis.Y);
                 Vec3 v = new Vec3(px, top, pz);
                 return free(level, v) ? v : null;
@@ -71,12 +100,9 @@ public record TreeSpot(double x, double z, int y, double half, float low) {
             Mth.floor(box.maxY),
             Mth.floor(box.maxZ)
         )) {
-            var state = level.getBlockState(p);
-            if (!state.is(BlockTags.LEAVES)) {
-                var shape = state.getCollisionShape(level, p);
-                if (!shape.isEmpty() && shape.bounds().move(p).intersects(box)) {
-                    return false;
-                }
+            var shape = level.getBlockState(p).getCollisionShape(level, p);
+            if (!shape.isEmpty() && shape.bounds().move(p).intersects(box)) {
+                return false;
             }
         }
         return true;
