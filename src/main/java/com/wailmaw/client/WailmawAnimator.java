@@ -4,6 +4,7 @@ import com.wailmaw.client.rig.RigAssets;
 import com.wailmaw.client.rig.RigClip;
 import com.wailmaw.client.rig.RigModel;
 import com.wailmaw.client.rig.RigPose;
+import com.wailmaw.entity.Ledge;
 import com.wailmaw.entity.WailmawEntity;
 import com.wailmaw.entity.WailmawState;
 import com.wailmaw.entity.Water;
@@ -113,6 +114,16 @@ public final class WailmawAnimator implements WailmawEntity.ClientBrain {
 
     @Nullable
     private Water water;
+
+    @Nullable
+    private Ledge ledge;
+
+    // time in the climb animation, it depends on where the body is at the wall, and how much of it shows
+    private float climb;
+    private float prevClimb;
+    private float grip;
+    private float prevGrip;
+    private int drips;
 
     private float clock;
     private float prevClock;
@@ -228,8 +239,12 @@ public final class WailmawAnimator implements WailmawEntity.ClientBrain {
             float fade = dying ? 0.2F : fade(top.state, state);
             if (!dying && top.swims != swims) {
                 fade = state == WailmawState.ROAM ? 0.7F : 0.3F;
-                if (!swims) {
-                    play("rise", false, null, 0.14F, 0.35F); // climbs out on its hands
+                if (swims) {
+                    grip = 0;
+                } else if (grip > 0.5F) {
+                    low = mob.crouch(); // it is on all fours already
+                } else {
+                    play("rise", false, null, 0.14F, 0.35F);
                 }
             }
             layers.add(new Layer(state, dying, swims, fade, 0));
@@ -286,7 +301,8 @@ public final class WailmawAnimator implements WailmawEntity.ClientBrain {
         double dy = mob.getY() - mob.yo;
         float angle = 0;
         float height = 0;
-        if (swims && !dying && Math.abs(dy) > 0.02) {
+        climbing(swims);
+        if (swims && !dying && grip == 0 && Math.abs(dy) > 0.02) {
             angle = Math.clamp((float) Mth.atan2(dy, Math.max(v, 0.08F)) * Mth.RAD_TO_DEG, -50, 40);
         } else if (!swims && !dying && mob.onAllFours()) {
             double front = ground(1.9);
@@ -315,6 +331,7 @@ public final class WailmawAnimator implements WailmawEntity.ClientBrain {
         boolean stands = state == WailmawState.ROAM && speed < 0.02F && mob.crouch() == 0;
         stare += ((stands && near ? 1 : 0) - stare) * 0.12F;
 
+        drip(swims);
         for (int i = overlays.size() - 1; i >= 0; i--) {
             Overlay o = overlays.get(i);
             o.prevTime = o.time;
@@ -330,6 +347,55 @@ public final class WailmawAnimator implements WailmawEntity.ClientBrain {
         markers(state, dying);
     }
 
+    private void climbing(boolean swims) {
+        prevClimb = climb;
+        prevGrip = grip;
+        Ledge now = mob.ledge();
+        boolean starts = now != null && ledge == null;
+        if (now != null || swims) {
+            ledge = now;
+        }
+        if (ledge == null) {
+            grip = Math.max(0, grip - 0.15F);
+            return;
+        }
+        float away = (float) ledge.away(mob.position());
+        float rise = Math.clamp((float) (ledge.top() - mob.getY()) / 3.375F, 0, 1);
+        climb = 1.35F * (1 - rise) + 0.65F * Math.clamp((0.46F - away) / 0.96F, 0, 1);
+        grip = Math.max(grip, ramp(-away, -1.6F, -0.55F));
+        if (starts) {
+            prevClimb = climb;
+        }
+        if (prevGrip < 0.5F && grip >= 0.5F) {
+            mark("step_claw");
+            spray(0.5, 0, 30, 0.6);
+        }
+    }
+
+    private void drip(boolean swims) {
+        if (swims) {
+            drips = 90;
+        } else if (drips > 0) {
+            drips--;
+            var random = mob.getRandom();
+            double height = mob.onAllFours() ? 2.2 : 4;
+            for (int i = 0; i < 3; i++) {
+                if (random.nextInt(90) < drips) {
+                    double y = mob.getY() + random.nextDouble() * height;
+                    mob.level().addParticle(
+                        ParticleTypes.FALLING_WATER,
+                        mob.getRandomX(1.3),
+                        y,
+                        mob.getRandomZ(1.3),
+                        0,
+                        0,
+                        0
+                    );
+                }
+            }
+        }
+    }
+
     // height of the ground some blocks ahead, relative to its feet
     private double ground(double ahead) {
         float yaw = mob.yBodyRot * Mth.DEG_TO_RAD;
@@ -343,9 +409,12 @@ public final class WailmawAnimator implements WailmawEntity.ClientBrain {
                 double top = p.getY() + shape.max(Direction.Axis.Y) - mob.getY();
                 return i == 0 ? 0 : Math.clamp(top, -2.2, 2.2); // the first one is a wall
             }
+            if (!state.getFluidState().isEmpty()) {
+                break;
+            }
             p.move(Direction.DOWN);
         }
-        return -2.2;
+        return 0; // an edge, not a slope
     }
 
     private void play(String name, boolean additive, boolean[] mask, float in, float out) {
@@ -387,7 +456,9 @@ public final class WailmawAnimator implements WailmawEntity.ClientBrain {
             return;
         }
         if (top.swims) {
-            if (state == WailmawState.SCREAM) {
+            if (grip > 0.5F) {
+                crossed(clip("climb"), prevClimb, climb, false);
+            } else if (state == WailmawState.SCREAM) {
                 crossed(clip("swim_scream"), top.prevTime, top.time, false);
             } else if (state == WailmawState.ROAM ? speed > 0.02F : speed > 0.07F) {
                 boolean roams = state == WailmawState.ROAM;
@@ -688,6 +759,11 @@ public final class WailmawAnimator implements WailmawEntity.ClientBrain {
             float flat = water == null ? 0 : ramp((float) (mob.getY() - water.ground()), 1.5F, 0.9F);
             phase("swim", Mth.lerp(pt, prevSwim, swimPhase), b);
             out.blend(b, Math.max(flat, ramp(v, 0.03F, 0.12F)), null);
+        }
+        float hands = Mth.lerp(pt, prevGrip, grip);
+        if (hands > 0) {
+            sample("climb", Mth.lerp(pt, prevClimb, climb), b);
+            out.blend(b, hands, null);
         }
     }
 

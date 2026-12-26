@@ -6,10 +6,12 @@ import com.wailmaw.world.BloodStains;
 import com.wailmaw.world.NightDirector;
 import com.wailmaw.world.TreeFinder;
 import com.wailmaw.world.TreeSpot;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -20,6 +22,7 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
@@ -72,6 +75,14 @@ public class WailmawEntity extends Monster {
     private static final EntityDataAccessor<Boolean> SWIM = SynchedEntityData.defineId(
         WailmawEntity.class,
         EntityDataSerializers.BOOLEAN
+    );
+    private static final EntityDataAccessor<Optional<BlockPos>> LEDGE = SynchedEntityData.defineId(
+        WailmawEntity.class,
+        EntityDataSerializers.OPTIONAL_BLOCK_POS
+    );
+    private static final EntityDataAccessor<Direction> LEDGE_SIDE = SynchedEntityData.defineId(
+        WailmawEntity.class,
+        EntityDataSerializers.DIRECTION
     );
 
     public static final byte EVENT_CRY = 70;
@@ -187,6 +198,8 @@ public class WailmawEntity extends Monster {
         data.define(TRUNK, 0.5F);
         data.define(WATCHED, 0);
         data.define(SWIM, false);
+        data.define(LEDGE, Optional.empty());
+        data.define(LEDGE_SIDE, Direction.NORTH);
     }
 
     @Override
@@ -239,6 +252,36 @@ public class WailmawEntity extends Monster {
 
     Swimming swimming() {
         return swimming;
+    }
+
+    // the bank it is climbing on, out of the water
+    @Nullable
+    public Ledge ledge() {
+        return entityData
+            .get(LEDGE)
+            .map(p -> Ledge.of(level(), p, entityData.get(LEDGE_SIDE)))
+            .orElse(null);
+    }
+
+    void setLedge(@Nullable Ledge ledge) {
+        if (ledge != null) {
+            entityData.set(LEDGE_SIDE, ledge.side());
+        }
+        entityData.set(LEDGE, Optional.ofNullable(ledge).map(Ledge::block));
+    }
+
+    // it lands on its hands and stays on all fours for a while
+    void leaveWater() {
+        entityData.set(SWIM, false);
+        if (getState() == WailmawState.ROAM) {
+            setLow(1);
+            branches.stayLow(30);
+        } else if (!isInWater()) {
+            quadTimer = 40 + random.nextInt(60);
+            setState(WailmawState.QUAD);
+        }
+        repath = 0;
+        refreshDimensions();
     }
 
     public boolean onAllFours() {
@@ -492,13 +535,42 @@ public class WailmawEntity extends Monster {
         }
     }
 
-    // caught by a hair on a corner it would walk on the spot, the middle of the block is always free
+    // caught on a corner it would walk on the spot, so it slips into the closest gap beside it
     private void slideOffCorner() {
-        double dx = getMoveControl().getWantedX() - getX();
-        double dz = getMoveControl().getWantedZ() - getZ();
-        double l = Math.max(0.01, Math.sqrt(dx * dx + dz * dz));
-        double off = ((Mth.floor(getX()) + 0.5 - getX()) * -dz + (Mth.floor(getZ()) + 0.5 - getZ()) * dx) / l;
-        push((-dz / l) * off * 0.3, 0, (dx / l) * off * 0.3);
+        double dx = Mth.clamp(getMoveControl().getWantedX() - getX(), -0.3, 0.3);
+        double dz = Mth.clamp(getMoveControl().getWantedZ() - getZ(), -0.3, 0.3);
+        boolean blockedX = !fits(dx, 0);
+        boolean blockedZ = !fits(0, dz);
+        if (!blockedX && !blockedZ) {
+            return;
+        }
+        Vec3 v = getDeltaMovement();
+        for (double s = 0.05; s < 1; s += 0.15) {
+            // the side it wants to go to first
+            for (int side = 1; side >= -1; side -= 2) {
+                double x = side * (dx < 0 ? -s : s);
+                double z = side * (dz < 0 ? -s : s);
+                if (blockedZ && fits(x, 0) && fits(x, dz)) {
+                    setDeltaMovement(Math.signum(x) * 0.09, v.y, v.z);
+                    return;
+                }
+                if (blockedX && fits(0, z) && fits(dx, z)) {
+                    setDeltaMovement(v.x, v.y, Math.signum(z) * 0.09);
+                    return;
+                }
+            }
+        }
+    }
+
+    // room for the body at this offset, a step up counts too
+    private boolean fits(double x, double z) {
+        AABB box = slimBox(position());
+        double step = maxUpStep();
+        return (
+            level().noCollision(this, box.move(x, 0, z)) ||
+            (level().noCollision(this, box.expandTowards(0, step, 0)) &&
+                level().noCollision(this, box.move(x, step, z)))
+        );
     }
 
     private boolean valid(@Nullable LivingEntity e) {
@@ -613,6 +685,9 @@ public class WailmawEntity extends Monster {
     }
 
     private void tickRoam(ServerLevel level, @Nullable Player player) {
+        if (swimming.climbs()) {
+            return;
+        }
         if (swims()) {
             setLow(0);
             if (smasher.mayTear(level)) {
@@ -917,6 +992,9 @@ public class WailmawEntity extends Monster {
             return;
         }
         chaseTicks++;
+        if (smasher.mayTear(level)) {
+            branches.brush(level);
+        }
         double dist = Math.sqrt(target.distanceToSqr(this));
         double base = state == WailmawState.QUAD ? WailmawConfig.QUAD_SPEED.get() : WailmawConfig.RUN_SPEED.get();
         double speed = Math.sqrt(base); // distance per tick grows with the square of this
@@ -953,7 +1031,7 @@ public class WailmawEntity extends Monster {
                     repath = 3;
                     face(target.position(), 16);
                 } else if (
-                    (dist < 5 && dy < 1.7) ||
+                    (dist < 5 && dy < 1.7 && !lavaBefore(target.position())) ||
                     (dist < 22 && ((WailmawNavigation) getNavigation()).straight(target.position()))
                 ) {
                     getMoveControl().setWantedPosition(target.getX(), target.getY(), target.getZ(), speed);
@@ -971,7 +1049,7 @@ public class WailmawEntity extends Monster {
 
         switch (state) {
             case CHASE -> {
-                boolean running = getDeltaMovement().horizontalDistanceSqr() > 0.015 && !isInWater();
+                boolean running = getDeltaMovement().horizontalDistanceSqr() > 0.015 && !isInWater() && !swims();
                 if (!swims() && smasher.needsToDuck(level)) {
                     quadTimer = 60 + random.nextInt(60);
                     setState(WailmawState.QUAD);
@@ -1019,6 +1097,16 @@ public class WailmawEntity extends Monster {
         if (dist > 60 || lostTicks > 500 || chaseTicks > 20 * 180) {
             giveUp();
         }
+    }
+
+    private boolean lavaBefore(Vec3 to) {
+        for (double t = 0; t <= 1; t += 0.2) {
+            BlockPos p = BlockPos.containing(position().lerp(to, t).add(0, 0.3, 0));
+            if (level().getFluidState(p).is(FluidTags.LAVA) || level().getFluidState(p.below()).is(FluidTags.LAVA)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void tickPounce(ServerLevel level, LivingEntity target, double dist) {

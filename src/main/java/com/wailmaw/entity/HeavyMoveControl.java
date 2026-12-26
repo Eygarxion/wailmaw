@@ -26,6 +26,9 @@ class HeavyMoveControl extends MoveControl {
         }
         boolean moving = operation != Operation.WAIT;
         operation = Operation.WAIT;
+        if (body.swimming().climbs()) {
+            return;
+        }
         double dx = wantedX - mob.getX();
         double dz = wantedZ - mob.getZ();
         if (!moving || dx * dx + dz * dz < 0.04) {

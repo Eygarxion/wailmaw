@@ -57,6 +57,10 @@ class Branches {
         tearTimer = -1;
     }
 
+    void stayLow(int ticks) {
+        stayLow = ticks;
+    }
+
     // true while it is busy with a branch
     boolean tick(ServerLevel level) {
         if (tearTimer >= 0) {
@@ -97,15 +101,16 @@ class Branches {
 
     // what touches the body gives way
     void brush(ServerLevel level) {
-        float low = mob.crouch();
-        double back = mob.swims() ? -3.4 : low > 1.5 ? -2.4 : low >= 1 ? -1.4 : -0.6;
-        double front = low >= 1 ? 2.8 : 2;
-        double side = low > 1.5 ? 1.6 : 0.9;
+        boolean leaps = mob.getState() == WailmawState.POUNCE;
+        float low = !leaps && mob.getState().low ? 1 : mob.crouch();
+        double back = mob.swims() ? -3.4 : leaps || low > 1.5 ? -2.4 : low >= 1 ? -1.4 : -0.6;
+        double front = leaps ? 3.4 : low >= 1 ? 2.8 : 2;
+        double side = low > 1.5 ? 1.6 : leaps ? 1.2 : 0.9;
         double top = mob.swims() ? 2.6 : low > 1.5 ? 1.6 : low >= 1 ? 2.9 : 5 - low;
         Vec3 ahead = Vec3.directionFromRotation(0, mob.yBodyRot);
         int broken = 0;
         for (double a = back; a <= front; a += 0.45) {
-            boolean head = a > 0.8 && low < 1 && !mob.swims();
+            boolean head = a > 0.8 && low < 1 && !mob.swims() && !leaps;
             double w = head ? 0.5 : side;
             for (double s = -w; s <= w; s += w / 2) {
                 for (double h = head ? 3.3 : 0.2; h < top; h += 0.7) {
@@ -116,7 +121,7 @@ class Branches {
                     );
                     if (level.getBlockState(p).is(BlockTags.LEAVES)) {
                         smasher.breakBlock(level, p, false);
-                        if (++broken >= 3) {
+                        if (++broken >= (mob.getState().hunting() ? 10 : 3)) {
                             return;
                         }
                     }

@@ -4,6 +4,7 @@ import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
@@ -182,6 +183,9 @@ public final class WailmawNavigation extends GroundPathNavigation {
             if (node == null && climb > 0 && (hunting || tearing)) {
                 node = stepUp(x, y, z, climb, floor, direction, from);
             }
+            if (node == null && climb > 0 && from == PathType.WATER) {
+                node = bank(x, y, z, floor, direction, from);
+            }
             if (!hunting && node != null && node.costMalus >= 0) {
                 float effort = effort(node);
                 node.costMalus = effort < 0 ? effort : Math.max(node.costMalus, effort);
@@ -202,6 +206,24 @@ public final class WailmawNavigation extends GroundPathNavigation {
                 (tearing && state.is(BlockTags.LEAVES)) ||
                 (smashing && creature.canSmash(state, over));
             return open ? up : null;
+        }
+
+        // out of deep water it can pull itself up on banks that are 1 or 2 blocks higher than the surface
+        @Nullable
+        private Node bank(int x, int y, int z, double floor, Direction direction, PathType from) {
+            BlockPos water = new BlockPos(x - direction.getStepX(), y, z - direction.getStepZ());
+            if (!currentContext.getBlockState(water.below()).getFluidState().is(FluidTags.WATER)) {
+                return null;
+            }
+            int room = Branches.room(currentContext.level(), water.getX(), y + 1, water.getZ());
+            for (int up = 2; up <= 3 && room > up; up++) {
+                Node top = super.findAcceptedNode(x, y + up, z, 0, floor + up, direction, from);
+                if (top != null && top.y == y + up && top.costMalus >= 0) {
+                    top.costMalus = Math.max(top.costMalus, up * 2);
+                    return top;
+                }
+            }
+            return null;
         }
 
         @Override
