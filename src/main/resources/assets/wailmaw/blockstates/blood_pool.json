@@ -1,0 +1,271 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "north": "true"
+      },
+      "apply": [
+        {
+          "model": "wailmaw:block/blood_pool_0"
+        },
+        {
+          "model": "wailmaw:block/blood_pool_1"
+        },
+        {
+          "model": "wailmaw:block/blood_pool_2"
+        },
+        {
+          "model": "wailmaw:block/blood_pool_3"
+        }
+      ]
+    },
+    {
+      "when": {
+        "east": "true"
+      },
+      "apply": [
+        {
+          "model": "wailmaw:block/blood_pool_0",
+          "y": 90
+        },
+        {
+          "model": "wailmaw:block/blood_pool_1",
+          "y": 90
+        },
+        {
+          "model": "wailmaw:block/blood_pool_2",
+          "y": 90
+        },
+        {
+          "model": "wailmaw:block/blood_pool_3",
+          "y": 90
+        }
+      ]
+    },
+    {
+      "when": {
+        "south": "true"
+      },
+      "apply": [
+        {
+          "model": "wailmaw:block/blood_pool_0",
+          "y": 180
+        },
+        {
+          "model": "wailmaw:block/blood_pool_1",
+          "y": 180
+        },
+        {
+          "model": "wailmaw:block/blood_pool_2",
+          "y": 180
+        },
+        {
+          "model": "wailmaw:block/blood_pool_3",
+          "y": 180
+        }
+      ]
+    },
+    {
+      "when": {
+        "west": "true"
+      },
+      "apply": [
+        {
+          "model": "wailmaw:block/blood_pool_0",
+          "y": 270
+        },
+        {
+          "model": "wailmaw:block/blood_pool_1",
+          "y": 270
+        },
+        {
+          "model": "wailmaw:block/blood_pool_2",
+          "y": 270
+        },
+        {
+          "model": "wailmaw:block/blood_pool_3",
+          "y": 270
+        }
+      ]
+    },
+    {
+      "when": {
+        "up": "true"
+      },
+      "apply": [
+        {
+          "model": "wailmaw:block/blood_pool_0",
+          "x": 270
+        },
+        {
+          "model": "wailmaw:block/blood_pool_0",
+          "x": 270,
+          "y": 90
+        },
+        {
+          "model": "wailmaw:block/blood_pool_0",
+          "x": 270,
+          "y": 180
+        },
+        {
+          "model": "wailmaw:block/blood_pool_0",
+          "x": 270,
+          "y": 270
+        },
+        {
+          "model": "wailmaw:block/blood_pool_1",
+          "x": 270
+        },
+        {
+          "model": "wailmaw:block/blood_pool_1",
+          "x": 270,
+          "y": 90
+        },
+        {
+          "model": "wailmaw:block/blood_pool_1",
+          "x": 270,
+          "y": 180
+        },
+        {
+          "model": "wailmaw:block/blood_pool_1",
+          "x": 270,
+          "y": 270
+        },
+        {
+          "model": "wailmaw:block/blood_pool_2",
+          "x": 270
+        },
+        {
+          "model": "wailmaw:block/blood_pool_2",
+          "x": 270,
+          "y": 90
+        },
+        {
+          "model": "wailmaw:block/blood_pool_2",
+          "x": 270,
+          "y": 180
+        },
+        {
+          "model": "wailmaw:block/blood_pool_2",
+          "x": 270,
+          "y": 270
+        },
+        {
+          "model": "wailmaw:block/blood_pool_3",
+          "x": 270
+        },
+        {
+          "model": "wailmaw:block/blood_pool_3",
+          "x": 270,
+          "y": 90
+        },
+        {
+          "model": "wailmaw:block/blood_pool_3",
+          "x": 270,
+          "y": 180
+        },
+        {
+          "model": "wailmaw:block/blood_pool_3",
+          "x": 270,
+          "y": 270
+        }
+      ]
+    },
+    {
+      "when": {
+        "down": "true"
+      },
+      "apply": [
+        {
+          "model": "wailmaw:block/blood_pool_0",
+          "x": 90
+        },
+        {
+          "model": "wailmaw:block/blood_pool_0",
+          "x": 90,
+          "y": 90
+        },
+        {
+          "model": "wailmaw:block/blood_pool_0",
+          "x": 90,
+          "y": 180
+        },
+        {
+          "model": "wailmaw:block/blood_pool_0",
+          "x": 90,
+          "y": 270
+        },
+        {
+          "model": "wailmaw:block/blood_pool_1",
+          "x": 90
+        },
+        {
+          "model": "wailmaw:block/blood_pool_1",
+          "x": 90,
+          "y": 90
+        },
+        {
+          "model": "wailmaw:block/blood_pool_1",
+          "x": 90,
+          "y": 180
+        },
+        {
+          "model": "wailmaw:block/blood_pool_1",
+          "x": 90,
+          "y": 270
+        },
+        {
+          "model": "wailmaw:block/blood_pool_2",
+          "x": 90
+        },
+        {
+          "model": "wailmaw:block/blood_pool_2",
+          "x": 90,
+          "y": 90
+        },
+        {
+          "model": "wailmaw:block/blood_pool_2",
+          "x": 90,
+          "y": 180
+        },
+        {
+          "model": "wailmaw:block/blood_pool_2",
+          "x": 90,
+          "y": 270
+        },
+        {
+          "model": "wailmaw:block/blood_pool_3",
+          "x": 90
+        },
+        {
+          "model": "wailmaw:block/blood_pool_3",
+          "x": 90,
+          "y": 90
+        },
+        {
+          "model": "wailmaw:block/blood_pool_3",
+          "x": 90,
+          "y": 180
+        },
+        {
+          "model": "wailmaw:block/blood_pool_3",
+          "x": 90,
+          "y": 270
+        }
+      ]
+    },
+    {
+      "when": {
+        "down": "false",
+        "east": "false",
+        "north": "false",
+        "south": "false",
+        "up": "false",
+        "west": "false"
+      },
+      "apply": {
+        "model": "wailmaw:block/blood_pool_0"
+      }
+    }
+  ]
+}

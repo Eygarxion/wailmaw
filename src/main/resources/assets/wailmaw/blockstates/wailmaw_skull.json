@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "facing=north,hanging=false": {
+      "model": "wailmaw:block/wailmaw_skull"
+    },
+    "facing=north,hanging=true": {
+      "model": "wailmaw:block/wailmaw_skull_wall"
+    },
+    "facing=east,hanging=false": {
+      "model": "wailmaw:block/wailmaw_skull",
+      "y": 90
+    },
+    "facing=east,hanging=true": {
+      "model": "wailmaw:block/wailmaw_skull_wall",
+      "y": 90
+    },
+    "facing=south,hanging=false": {
+      "model": "wailmaw:block/wailmaw_skull",
+      "y": 180
+    },
+    "facing=south,hanging=true": {
+      "model": "wailmaw:block/wailmaw_skull_wall",
+      "y": 180
+    },
+    "facing=west,hanging=false": {
+      "model": "wailmaw:block/wailmaw_skull",
+      "y": 270
+    },
+    "facing=west,hanging=true": {
+      "model": "wailmaw:block/wailmaw_skull_wall",
+      "y": 270
+    }
+  }
+}

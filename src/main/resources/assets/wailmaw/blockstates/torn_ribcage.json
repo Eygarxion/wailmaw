@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "wailmaw:block/torn_ribcage"
+    },
+    "facing=east": {
+      "model": "wailmaw:block/torn_ribcage",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "wailmaw:block/torn_ribcage",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "wailmaw:block/torn_ribcage",
+      "y": 270
+    }
+  }
+}

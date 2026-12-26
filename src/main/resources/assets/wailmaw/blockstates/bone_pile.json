@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "wailmaw:block/bone_pile"
+    },
+    "facing=east": {
+      "model": "wailmaw:block/bone_pile",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "wailmaw:block/bone_pile",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "wailmaw:block/bone_pile",
+      "y": 270
+    }
+  }
+}

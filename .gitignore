@@ -1,0 +1,5 @@
+.gradle/
+build/
+__pycache__/
+tools/kit/native.*
+!tools/kit/native.c

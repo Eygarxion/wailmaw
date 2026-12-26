@@ -1,0 +1,27 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="wailmaw"
+version="1.0.0"
+displayName="Wailmaw"
+credits="Spoken lines made with Kokoro and Pocket TTS by Kyutai (CC BY 4.0)"
+logoFile="wailmaw_logo.png"
+description='''
+It watches your home from behind a tree and calls for help with a human voice. Do not go to it.
+'''
+
+[[dependencies.wailmaw]]
+modId="neoforge"
+type="required"
+versionRange="[21.1,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.wailmaw]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"

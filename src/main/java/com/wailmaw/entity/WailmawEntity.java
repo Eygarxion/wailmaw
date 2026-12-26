@@ -1,0 +1,1236 @@
+package com.wailmaw.entity;
+
+import com.wailmaw.WailmawConfig;
+import com.wailmaw.registry.ModContent;
+import com.wailmaw.world.BloodStains;
+import com.wailmaw.world.NightDirector;
+import com.wailmaw.world.TreeFinder;
+import com.wailmaw.world.TreeSpot;
+import java.util.UUID;
+import java.util.function.Function;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.OwnableEntity;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.control.BodyRotationControl;
+import net.minecraft.world.entity.ai.navigation.PathNavigation;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.level.pathfinder.PathType;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
+
+public class WailmawEntity extends Monster {
+
+    private static final EntityDataAccessor<Byte> STATE = SynchedEntityData.defineId(
+        WailmawEntity.class,
+        EntityDataSerializers.BYTE
+    );
+    private static final EntityDataAccessor<Boolean> LEFT = SynchedEntityData.defineId(
+        WailmawEntity.class,
+        EntityDataSerializers.BOOLEAN
+    );
+    private static final EntityDataAccessor<Float> LOW = SynchedEntityData.defineId(
+        WailmawEntity.class,
+        EntityDataSerializers.FLOAT
+    );
+    private static final EntityDataAccessor<Float> TRUNK = SynchedEntityData.defineId(
+        WailmawEntity.class,
+        EntityDataSerializers.FLOAT
+    );
+    private static final EntityDataAccessor<Integer> WATCHED = SynchedEntityData.defineId(
+        WailmawEntity.class,
+        EntityDataSerializers.INT
+    );
+
+    public static final byte EVENT_CRY = 70;
+    public static final byte EVENT_CLAW_RIGHT = 71;
+    public static final byte EVENT_CLAW_LEFT = 72;
+    public static final byte EVENT_BITE = 73;
+    public static final byte EVENT_QUAD_BITE = 74;
+    public static final byte EVENT_SMASH = 75;
+    public static final byte EVENT_LOOK = 76;
+    // same as a sprinting player
+    private static final double SPRINT = 0.36056;
+    private static final double ROAM_SPEED = 0.443;
+    static final int SCREAM_TICKS = 54;
+    static final int STUMBLE_TICKS = 24;
+    static final int RISE_TICKS = 17;
+    static final int POUNCE_TICKS = 20;
+    static final int DAWN_TICKS = 68;
+    static final int DEATH_TICKS = 92;
+    static final int HIT_TICK = 8;
+
+    public static Function<WailmawEntity, ClientBrain> clientBrain = e -> null;
+
+    public interface ClientBrain {
+        void tick();
+
+        void event(byte id);
+    }
+
+    @Nullable
+    private ClientBrain client;
+
+    private int stateTicks;
+
+    @Nullable
+    private TreeSpot spot;
+
+    private double ringAngle;
+
+    @Nullable
+    private UUID prey;
+
+    private boolean ownsNight;
+
+    private int seenTicks;
+    private int hideTicks;
+    private int cryTimer = 200;
+    private int growlTimer = 60;
+    private int relocateTimer = 2400;
+    private int stareTicks;
+    private int exposedTicks;
+    private int aloneTicks;
+    private int lookTimer = 200;
+    private int attackCooldown;
+    private int hitTimer = -1;
+    private int repath;
+    private int stumbleTimer = 160;
+    private int quadTimer;
+    private int lostTicks;
+    private int pounceCooldown;
+    private int calmTicks;
+    private int roamFails;
+    private int chaseTicks;
+    private byte attackKind;
+    private final BlockSmasher smasher = new BlockSmasher(this);
+    private boolean pounceHit;
+
+    public WailmawEntity(EntityType<? extends WailmawEntity> type, Level level) {
+        super(type, level);
+        xpReward = 60;
+        moveControl = new HeavyMoveControl(this);
+        setPathfindingMalus(PathType.WALKABLE_DOOR, 2.0F);
+        setPathfindingMalus(PathType.DOOR_OPEN, 0.0F);
+        setPathfindingMalus(PathType.WATER, 6.0F);
+        setPathfindingMalus(PathType.DAMAGE_CAUTIOUS, 0.0F);
+        setPathfindingMalus(PathType.DANGER_OTHER, 0.0F);
+        getNavigation().setCanFloat(true);
+        if (level.isClientSide()) {
+            client = clientBrain.apply(this);
+            // Entity Culling skips the client tick of hidden mobs, which muted the steps behind you
+            noCulling = true;
+        }
+    }
+
+    public static AttributeSupplier.Builder createAttributes() {
+        return Monster.createMonsterAttributes()
+            .add(Attributes.MAX_HEALTH, 480.0)
+            .add(Attributes.MOVEMENT_SPEED, SPRINT)
+            .add(Attributes.ATTACK_DAMAGE, 9.0)
+            .add(Attributes.ATTACK_KNOCKBACK, 1.1)
+            .add(Attributes.FOLLOW_RANGE, 72.0)
+            .add(Attributes.KNOCKBACK_RESISTANCE, 0.9)
+            .add(Attributes.STEP_HEIGHT, 1.6)
+            .add(Attributes.WATER_MOVEMENT_EFFICIENCY, 0.6);
+    }
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder data) {
+        super.defineSynchedData(data);
+        data.define(STATE, (byte) 0);
+        data.define(LEFT, false);
+        data.define(LOW, 0.0F);
+        data.define(TRUNK, 0.5F);
+        data.define(WATCHED, 0);
+    }
+
+    @Override
+    public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
+        super.onSyncedDataUpdated(key);
+        if (STATE.equals(key)) {
+            stateTicks = 0;
+            refreshDimensions();
+        }
+    }
+
+    public WailmawState getState() {
+        return WailmawState.byId(entityData.get(STATE));
+    }
+
+    public void setState(WailmawState state) {
+        if (getState() != state) {
+            entityData.set(STATE, (byte) state.ordinal());
+            stateTicks = 0;
+            refreshDimensions();
+        }
+    }
+
+    public int stateTicks() {
+        return stateTicks;
+    }
+
+    public boolean peeksLeft() {
+        return entityData.get(LEFT);
+    }
+
+    // 0 standing, 1 crouched, 2 near the ground
+    public float crouch() {
+        return entityData.get(LOW);
+    }
+
+    public float trunk() {
+        return entityData.get(TRUNK);
+    }
+
+    @Nullable
+    public Entity watched() {
+        int id = entityData.get(WATCHED);
+        return id == 0 ? null : level().getEntity(id);
+    }
+
+    // slim box for walking, hits use makeBoundingBox
+    @Override
+    protected EntityDimensions getDefaultDimensions(Pose pose) {
+        return (
+            getState().low
+                ? EntityDimensions.scalable(0.92F, 1.85F).withEyeHeight(1.7F)
+                : EntityDimensions.scalable(0.92F, 2.8F).withEyeHeight(3.5F)
+        ).scale(getAgeScale());
+    }
+
+    @Override
+    protected AABB makeBoundingBox() {
+        Vec3 p = position();
+        float s = getScale();
+        float w = 0.78F * s;
+        WailmawState state = getState();
+        if (state.low) {
+            float yaw = yBodyRot * Mth.DEG_TO_RAD;
+            double fx = -Mth.sin(yaw) * 0.7 * s;
+            double fz = Mth.cos(yaw) * 0.7 * s;
+            return new AABB(p.x - w, p.y, p.z - w, p.x + w, p.y + 2.7 * s, p.z + w).expandTowards(fx, 0, fz);
+        }
+        double h = state.stalking() ? 4.2 - 1.1 * crouch() : 4.3;
+        return new AABB(p.x - w, p.y, p.z - w, p.x + w, p.y + h * s, p.z + w);
+    }
+
+    @Override
+    public AABB getBoundingBoxForCulling() {
+        return getBoundingBox().inflate(2.6, 1.6, 2.6);
+    }
+
+    AABB slimBox(Vec3 p) {
+        return getDimensions(getPose()).makeBoundingBox(p);
+    }
+
+    @Override
+    public void move(MoverType type, Vec3 delta) {
+        Vec3 from = position();
+        setBoundingBox(slimBox(from));
+        super.move(type, delta);
+        if (horizontalCollision && !maySmash() && !level().isClientSide()) {
+            Vec3 want = new Vec3(from.x + delta.x, getY(), from.z + delta.z);
+            if (onlyLeavesAt(slimBox(want))) {
+                setPos(want);
+                horizontalCollision = false;
+                if (tickCount % 12 == 0) {
+                    playSound(ModContent.STEP_DRAG.get(), 0.7F, 1.25F);
+                }
+            }
+        }
+        setBoundingBox(makeBoundingBox());
+    }
+
+    // for getting out of water, the big box never fits
+    @Override
+    public boolean isFree(double x, double y, double z) {
+        AABB box = slimBox(position()).move(x, y, z);
+        return level().noCollision(this, box) && !level().containsAnyLiquid(box);
+    }
+
+    private boolean onlyLeavesAt(AABB box) {
+        boolean leaves = false;
+        for (BlockPos p : BlockPos.betweenClosed(
+            BlockPos.containing(box.minX, box.minY, box.minZ),
+            BlockPos.containing(box.maxX, box.maxY, box.maxZ)
+        )) {
+            BlockState s = level().getBlockState(p);
+            VoxelShape shape = s.getCollisionShape(level(), p);
+            if (!shape.isEmpty() && shape.bounds().move(p).intersects(box)) {
+                if (!s.is(BlockTags.LEAVES)) {
+                    return false;
+                }
+                leaves = true;
+            }
+        }
+        return leaves;
+    }
+
+    @Override
+    public boolean isInWall() {
+        return false;
+    }
+
+    @Override
+    public boolean isPushable() {
+        return !getState().stalking() && getState() != WailmawState.DAWN && super.isPushable();
+    }
+
+    @Override
+    public boolean causeFallDamage(float distance, float modifier, DamageSource source) {
+        return false;
+    }
+
+    @Override
+    protected PathNavigation createNavigation(Level level) {
+        return new WailmawNavigation(this, level);
+    }
+
+    @Override
+    protected BodyRotationControl createBodyControl() {
+        return new BodyRotationControl(this) {
+            @Override
+            public void clientTick() {
+                WailmawState s = WailmawEntity.this.getState();
+                float speed = s.stalking() ? 30 : s.hunting() ? 26 : s == WailmawState.SCREAM ? 18 : 9;
+                WailmawEntity.this.yBodyRot = Mth.approachDegrees(
+                    WailmawEntity.this.yBodyRot,
+                    WailmawEntity.this.getYRot(),
+                    speed
+                );
+                WailmawEntity.this.yHeadRot = Mth.rotateIfNecessary(
+                    WailmawEntity.this.yHeadRot,
+                    WailmawEntity.this.yBodyRot,
+                    80
+                );
+            }
+        };
+    }
+
+    @Override
+    public int getMaxHeadYRot() {
+        return 80;
+    }
+
+    @Override
+    public int getHeadRotSpeed() {
+        return 14;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        stateTicks++;
+        if (level().isClientSide()) {
+            if (client != null) {
+                client.tick();
+            }
+        }
+    }
+
+    @Nullable
+    public ClientBrain clientBrain() {
+        return client;
+    }
+
+    @Override
+    public void handleEntityEvent(byte id) {
+        if (id >= EVENT_CRY && id <= EVENT_LOOK) {
+            if (client != null) {
+                client.event(id);
+            }
+        } else {
+            super.handleEntityEvent(id);
+        }
+    }
+
+    void broadcast(byte event) {
+        level().broadcastEntityEvent(this, event);
+    }
+
+    @Override
+    protected void customServerAiStep() {
+        super.customServerAiStep();
+        ServerLevel level = (ServerLevel) level();
+        WailmawState state = getState();
+        if (state != WailmawState.DAWN && !NightDirector.isNight(level)) {
+            beginDawn(level);
+            return;
+        }
+        if (attackCooldown > 0) {
+            attackCooldown--;
+        }
+        if (pounceCooldown > 0) {
+            pounceCooldown--;
+        }
+        if (calmTicks > 0) {
+            calmTicks--;
+        }
+        if (isInWater() && getFluidHeight(FluidTags.WATER) > 1.7) {
+            getJumpControl().jump();
+        }
+        if (isInWater() && horizontalCollision && getDeltaMovement().y < 0.3) {
+            setDeltaMovement(getDeltaMovement().x, 0.38, getDeltaMovement().z);
+        }
+        Player player = findPlayer(level);
+        LivingEntity target = getTarget();
+        Entity watch = target != null ? target : player;
+        entityData.set(WATCHED, watch == null ? 0 : watch.getId());
+        if (player == null && target == null) {
+            if (++aloneTicks > 1200) {
+                discard();
+                return;
+            }
+        } else {
+            aloneTicks = 0;
+        }
+        switch (state) {
+            case ROAM -> tickRoam(level, player);
+            case PEEK, HIDE -> tickStalk(level, player);
+            case SCREAM -> tickScream(level);
+            case CHASE, STUMBLE, QUAD, RISE, POUNCE -> tickHunt(level, state);
+            case FEED -> tickFeed(level);
+            case DAWN -> tickDawn(level);
+        }
+    }
+
+    private boolean valid(@Nullable LivingEntity e) {
+        return (
+            e != null &&
+            e.isAlive() &&
+            e.level() == level() &&
+            !(e instanceof Player p && (p.isSpectator() || (p.isCreative() && !WailmawConfig.CHASE_CREATIVE.get())))
+        );
+    }
+
+    @Nullable
+    private Player findPlayer(ServerLevel level) {
+        if (
+            prey != null &&
+            level.getPlayerByUUID(prey) instanceof Player p &&
+            p.isAlive() &&
+            !p.isSpectator() &&
+            p.distanceToSqr(this) < 96 * 96
+        ) {
+            return p;
+        }
+        Player best = null;
+        double bd = 80 * 80;
+        for (Player p : level.players()) {
+            double d = p.distanceToSqr(this);
+            if (d < bd && p.isAlive() && !p.isSpectator()) {
+                bd = d;
+                best = p;
+            }
+        }
+        if (best != null) {
+            prey = best.getUUID();
+        }
+        return best;
+    }
+
+    private void face(Vec3 p, float speed) {
+        float yaw = (float) (Mth.atan2(p.z - getZ(), p.x - getX()) * Mth.RAD_TO_DEG) - 90.0F;
+        setYRot(Mth.approachDegrees(getYRot(), yaw, speed));
+        getLookControl().setLookAt(p.x, p.y, p.z, 20, 50);
+    }
+
+    public Vec3 headPosition() {
+        WailmawState s = getState();
+        double yaw = yBodyRot * Mth.DEG_TO_RAD;
+        double fx = -Math.sin(yaw);
+        double fz = Math.cos(yaw);
+        if (s.low) {
+            return position().add(fx * 2.2, 2.0, fz * 2.2);
+        }
+        if (s == WailmawState.PEEK) {
+            double side = (peeksLeft() ? -1 : 1) * (trunk() + 0.42);
+            double ahead = crouch() > 1 ? 1.25 : 0.85;
+            return position().add(fx * ahead - fz * side, TreeSpot.headHeight(crouch()), fz * ahead + fx * side);
+        }
+        return position().add(fx * 1.0, 3.9, fz * 1.0);
+    }
+
+    private boolean closeEnoughToAttack(ServerLevel level, Player p) {
+        double r = WailmawConfig.TRIGGER_DISTANCE.get();
+        if (
+            calmTicks > 0 ||
+            !valid(p) ||
+            Math.abs(p.getY() - getY()) > 7 ||
+            Mth.square(p.getX() - getX()) + Mth.square(p.getZ() - getZ()) > r * r
+        ) {
+            return false;
+        }
+        Vec3 eye = p.getEyePosition();
+        if (TreeFinder.clear(level, eye, headPosition()) || TreeFinder.clear(level, eye, position().add(0, 1.5, 0))) {
+            return true;
+        }
+        if (spot != null) {
+            double a = spot.angleTo(p.position());
+            for (int i = -1; i <= 1; i++) {
+                Vec3 v = spot
+                    .center()
+                    .add(Math.cos(a + i * 0.9) * (spot.half() + 0.4), 1.5, Math.sin(a + i * 0.9) * (spot.half() + 0.4));
+                if (TreeFinder.clear(level, eye, v)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    public void assign(Player player, @Nullable TreeSpot tree) {
+        prey = player.getUUID();
+        spot = tree;
+        ownsNight = true;
+        setPersistenceRequired();
+    }
+
+    private void pickSpot(ServerLevel level, Player player, double min) {
+        Vec3 home = NightDirector.home(level, player);
+        double max = Math.max(min + 8, WailmawConfig.SEARCH_RADIUS.get());
+        TreeSpot old = spot;
+        spot = TreeFinder.find(
+            level,
+            player.position(),
+            home,
+            min,
+            max,
+            random,
+            t -> old == null || Math.abs(t.x() - old.x()) + Math.abs(t.z() - old.z()) > 3
+        );
+        roamFails = 0;
+        if (spot == null) {
+            spot = old;
+        }
+    }
+
+    private void tickRoam(ServerLevel level, @Nullable Player player) {
+        if (player == null) {
+            wander(level);
+            return;
+        }
+        if (closeEnoughToAttack(level, player)) {
+            beginScream(level, player);
+            return;
+        }
+        ambience(level, 160, 300);
+        if (spot == null) {
+            if (stateTicks % 40 == 5) {
+                pickSpot(level, player, 12);
+            }
+            wander(level);
+            return;
+        }
+        if (stareTicks > 0) {
+            stareTicks--;
+            getNavigation().stop();
+            face(player.getEyePosition(), 6);
+            return;
+        }
+        if (tickCount % 10 == 0 && lookTimer <= 0 && Sight.sees(level, player, headPosition(), 0.95)) {
+            stareTicks = 30 + random.nextInt(30);
+            lookTimer = 200;
+            return;
+        }
+        lookTimer--;
+        Vec3 goal = spot.behind(level, player.position());
+        if (goal == null) {
+            spot = null;
+            return;
+        }
+        double d = Math.sqrt(Mth.square(goal.x - getX()) + Mth.square(goal.z - getZ()));
+        if (d < 1.1 && Math.abs(goal.y - getY()) < 2) {
+            beginStalk(level, player);
+            return;
+        }
+        if (getNavigation().isDone() || stateTicks % 40 == 0) {
+            if (!getNavigation().moveTo(goal.x, goal.y, goal.z, 0, ROAM_SPEED)) {
+                roamFails++;
+            }
+        }
+        if (d < 2.6 && getNavigation().isDone()) {
+            getMoveControl().setWantedPosition(goal.x, goal.y, goal.z, ROAM_SPEED);
+        }
+        boolean slow = stateTicks > 1500 || roamFails > 6;
+        if (slow && stateTicks % 20 == 0 && !Sight.anyoneSees(level, this)) {
+            moveTo(goal);
+            beginStalk(level, player);
+        }
+    }
+
+    private void wander(ServerLevel level) {
+        if (getNavigation().isDone() && random.nextInt(60) == 0) {
+            if (random.nextInt(3) == 0) {
+                broadcast(EVENT_LOOK);
+                playSound(ModContent.SNIFF.get(), 1.2F, 1);
+            } else {
+                double a = random.nextDouble() * Math.PI * 2;
+                double r = 6 + random.nextDouble() * 10;
+                getNavigation().moveTo(getX() + Math.cos(a) * r, getY(), getZ() + Math.sin(a) * r, ROAM_SPEED);
+            }
+        }
+    }
+
+    private void ambience(ServerLevel level, int min, int max) {
+        if (--growlTimer <= 0) {
+            growlTimer = min + random.nextInt(Math.max(1, max - min));
+            playSound(ModContent.IDLE.get(), 1.5F, 0.94F + random.nextFloat() * 0.12F);
+        }
+    }
+
+    private void beginStalk(ServerLevel level, Player player) {
+        getNavigation().stop();
+        setState(WailmawState.HIDE);
+        hideTicks = 50 + random.nextInt(50);
+        seenTicks = 0;
+        exposedTicks = 0;
+        ringAngle = spot.angleTo(position());
+        relocateTimer = 1500 + random.nextInt(1800);
+        cryTimer = 80 + random.nextInt(120);
+        entityData.set(LOW, spot.low());
+        entityData.set(TRUNK, (float) spot.half());
+        chooseSide(level, player);
+    }
+
+    private void chooseSide(ServerLevel level, Player player) {
+        double a = spot.angleTo(player.position()) + Math.PI;
+        boolean right = sideFree(level, a + 0.9);
+        boolean left = sideFree(level, a - 0.9);
+        if (right && left) {
+            Vec3 eye = player.getEyePosition();
+            boolean r = TreeFinder.clear(level, spot.head(position(), eye, false), eye);
+            boolean l = TreeFinder.clear(level, spot.head(position(), eye, true), eye);
+            if (r != l) {
+                right = r;
+                left = l;
+            }
+        }
+        entityData.set(LEFT, left && (!right || random.nextBoolean()));
+    }
+
+    private boolean sideFree(ServerLevel level, double angle) {
+        Vec3 v = spot.at(level, angle);
+        return v != null;
+    }
+
+    private void tickStalk(ServerLevel level, @Nullable Player player) {
+        if (
+            spot == null ||
+            player == null ||
+            !level.getBlockState(BlockPos.containing(spot.x() - 0.1, spot.y() + 1.1, spot.z() - 0.1)).is(BlockTags.LOGS)
+        ) {
+            setState(WailmawState.ROAM);
+            spot = null;
+            return;
+        }
+        if (closeEnoughToAttack(level, player)) {
+            beginScream(level, player);
+            return;
+        }
+        boolean hiding = getState() == WailmawState.HIDE;
+        double dist = Math.sqrt(player.distanceToSqr(this));
+
+        double off = keepTrunkBetween(level, player, hiding);
+        face(player.getEyePosition(), 25);
+
+        Vec3 head = headPosition();
+        boolean outside = Sight.outdoors(level, player) && dist < 52;
+        int threat = 0;
+        if (outside && Sight.facing(player, position().add(0, 2.5, 0), 0.30)) {
+            threat = 2;
+        } else if (Sight.sees(level, player, head, 0.93)) {
+            threat = 1;
+        }
+        if (hiding) {
+            if (threat == 2) {
+                hideTicks = Math.max(hideTicks, 45 + random.nextInt(30));
+            } else if (threat == 1) {
+                hideTicks = Math.max(hideTicks, 25);
+            } else {
+                hideTicks--;
+            }
+            if (hideTicks <= 0) {
+                chooseSide(level, player);
+                seenTicks = 0;
+                setState(WailmawState.PEEK);
+            }
+            exposedTicks =
+                Math.abs(off) > 1.0 && dist < 14 && Sight.sees(level, player, position().add(0, 1.8, 0), 0.6)
+                    ? exposedTicks + 1
+                    : 0;
+            if (exposedTicks > 12 && calmTicks <= 0 && valid(player)) {
+                beginScream(level, player);
+                return;
+            }
+        } else {
+            seenTicks = Math.max(0, seenTicks + (threat == 2 ? 4 : threat == 1 ? 1 : -1));
+            if (seenTicks > 30) {
+                hideTicks = 90 + random.nextInt(110);
+                setState(WailmawState.HIDE);
+            }
+        }
+
+        if (--cryTimer <= 0) {
+            cry(level, dist);
+            int lo = WailmawConfig.CRY_MIN.get() * 20;
+            int hi = Math.max(lo + 20, WailmawConfig.CRY_MAX.get() * 20);
+            cryTimer = lo + random.nextInt(hi - lo);
+            if (outside) {
+                cryTimer = (cryTimer * 6) / 10;
+            }
+        }
+        if (--relocateTimer <= 0 && threat == 0 && !outside) {
+            relocateTimer = 1500 + random.nextInt(1800);
+            if (!Sight.anyoneSees(level, this)) {
+                pickSpot(level, player, 10);
+                setState(WailmawState.ROAM);
+            }
+        }
+    }
+
+    private double keepTrunkBetween(ServerLevel level, Player player, boolean hiding) {
+        double want = spot.angleTo(player.position()) + Math.PI;
+        double off = Mth.wrapDegrees((want - ringAngle) * Mth.RAD_TO_DEG) * Mth.DEG_TO_RAD;
+        double max = hiding ? 0.16 : 0.045;
+        if (Math.abs(off) > (hiding ? 0.02 : 0.05)) {
+            double next = ringAngle + Math.clamp(off, -max, max);
+            if (spot.at(level, next) != null) {
+                ringAngle = next;
+            }
+        }
+        Vec3 stand = spot.at(level, ringAngle);
+        if (stand != null) {
+            Vec3 to = stand.subtract(position());
+            double len = to.horizontalDistance();
+            Vec3 step = len > 0.35 ? new Vec3((to.x / len) * 0.35, to.y, (to.z / len) * 0.35) : to;
+            setPos(position().add(step));
+            setDeltaMovement(Vec3.ZERO);
+            setOnGround(true);
+        }
+        return off;
+    }
+
+    private void cry(ServerLevel level, double dist) {
+        SoundEvent s = random.nextInt(4) == 0 ? ModContent.WAIL.get() : ModContent.HELP.get();
+        playSound(s, WailmawConfig.CRY_VOLUME.get().floatValue(), 0.96F + random.nextFloat() * 0.08F);
+        broadcast(EVENT_CRY);
+    }
+
+    private void beginScream(ServerLevel level, LivingEntity target) {
+        setTarget(target);
+        getNavigation().stop();
+        setState(WailmawState.SCREAM);
+        playSound(ModContent.SCREAM.get(), 4.0F, 1.0F);
+        if (spot != null) {
+            ringAngle = spot.angleTo(position());
+        }
+    }
+
+    private void tickScream(ServerLevel level) {
+        LivingEntity target = getTarget();
+        if (!valid(target)) {
+            giveUp(level);
+            return;
+        }
+        if (spot != null && stateTicks <= 13 && spot.center().distanceToSqr(position()) < 9) {
+            double goal = spot.angleTo(target.position()) + (peeksLeft() ? -1.25 : 1.25);
+            double off = Mth.wrapDegrees((goal - ringAngle) * Mth.RAD_TO_DEG) * Mth.DEG_TO_RAD;
+            ringAngle += Math.clamp(off, -0.2, 0.2);
+            Vec3 stand = spot.at(level, ringAngle);
+            if (stand != null) {
+                setPos(stand);
+            }
+        }
+        setDeltaMovement(getDeltaMovement().multiply(0.5, 1, 0.5));
+        face(target.getEyePosition(), 20);
+        if (stateTicks == 13) {
+            level.sendParticles(
+                new BlockParticleOption(ParticleTypes.BLOCK, Blocks.OAK_LEAVES.defaultBlockState()),
+                getX(),
+                getY() + 2.5,
+                getZ(),
+                40,
+                1.2,
+                1.2,
+                1.2,
+                0.1
+            );
+            smasher.tearBranches(level, target.position());
+        }
+        if (stateTicks >= SCREAM_TICKS) {
+            beginChase();
+        }
+    }
+
+    private void beginChase() {
+        setState(WailmawState.CHASE);
+        stumbleTimer = 90 + random.nextInt(140);
+        attackCooldown = 6;
+        lostTicks = 0;
+        chaseTicks = 0;
+        repath = 0;
+        growlTimer = 30;
+    }
+
+    private void tickHunt(ServerLevel level, WailmawState state) {
+        LivingEntity target = getTarget();
+        if (!valid(target)) {
+            if (target != null && target.isDeadOrDying() && target.distanceToSqr(this) < 64) {
+                beginFeed();
+            } else {
+                giveUp(level);
+            }
+            return;
+        }
+        chaseTicks++;
+        double dist = Math.sqrt(target.distanceToSqr(this));
+        double base = state == WailmawState.QUAD ? WailmawConfig.QUAD_SPEED.get() : WailmawConfig.RUN_SPEED.get();
+        double speed = Math.sqrt(base); // distance per tick grows with the square of this
+        if (state == WailmawState.STUMBLE) {
+            int t = stateTicks;
+            speed *= t < 7 ? 0.9 : t < 15 ? 0.35 : 0.5 + (t - 15) * 0.055;
+        } else if (state == WailmawState.RISE) {
+            speed *= 0.85;
+        }
+
+        if (state != WailmawState.POUNCE) {
+            if (--repath <= 0) {
+                repath = dist > 18 ? 12 : 6;
+                Path path = getNavigation().createPath(target, 0);
+                boolean reaches = path != null && getNavigation().moveTo(path, speed) && path.canReach();
+                lostTicks = reaches || dist < 4 ? 0 : lostTicks + repath;
+            }
+            getNavigation().setSpeedModifier(speed);
+            if (hasLineOfSight(target)) {
+                double dy = Math.abs(target.getY() - getY());
+                if (dist < 1.7 && dy < 1.7) {
+                    // don't stand on top of the player
+                    getNavigation().stop();
+                    repath = 3;
+                    face(target.position(), 16);
+                } else if (
+                    (dist < 5 && dy < 1.7) ||
+                    (dist < 22 && ((WailmawNavigation) getNavigation()).straight(target.position()))
+                ) {
+                    getMoveControl().setWantedPosition(target.getX(), target.getY(), target.getZ(), speed);
+                }
+            }
+            getLookControl().setLookAt(target.getX(), target.getEyeY(), target.getZ(), 30, 50);
+            smasher.smashAhead(level, target);
+            attack(level, target, dist, state);
+        }
+
+        if (--growlTimer <= 0) {
+            growlTimer = 45 + random.nextInt(50);
+            playSound(ModContent.CHASE.get(), 2.2F, 0.92F + random.nextFloat() * 0.16F);
+        }
+
+        switch (state) {
+            case CHASE -> {
+                boolean running = getDeltaMovement().horizontalDistanceSqr() > 0.015;
+                if (smasher.needsToDuck(level)) {
+                    quadTimer = 60 + random.nextInt(60);
+                    setState(WailmawState.QUAD);
+                } else if (running && onGround() && --stumbleTimer <= 0 && dist > 3.5 && hitTimer < 0) {
+                    setState(WailmawState.STUMBLE);
+                    playSound(ModContent.STUMBLE.get(), 2.0F, 0.95F + random.nextFloat() * 0.1F);
+                    playSound(ModContent.HURT.get(), 1.6F, 0.8F);
+                }
+            }
+            case STUMBLE -> {
+                if (stateTicks >= STUMBLE_TICKS) {
+                    quadTimer = 130 + random.nextInt(170);
+                    setState(WailmawState.QUAD);
+                }
+            }
+            case QUAD -> {
+                quadTimer--;
+                if (
+                    pounceCooldown <= 0 &&
+                    dist > 3.6 &&
+                    dist < 7.5 &&
+                    onGround() &&
+                    hitTimer < 0 &&
+                    random.nextInt(12) == 0 &&
+                    hasLineOfSight(target) &&
+                    !smasher.needsToDuck(level)
+                ) {
+                    setState(WailmawState.POUNCE);
+                    pounceHit = false;
+                    getNavigation().stop();
+                } else if (quadTimer <= 0 && !smasher.needsToDuck(level) && dist > 3) {
+                    setState(WailmawState.RISE);
+                }
+            }
+            case RISE -> {
+                if (stateTicks >= RISE_TICKS) {
+                    stumbleTimer = 110 + random.nextInt(170);
+                    setState(WailmawState.CHASE);
+                }
+            }
+            case POUNCE -> tickPounce(level, target, dist);
+        }
+
+        if (dist > 60 || lostTicks > 500 || chaseTicks > 20 * 180) {
+            giveUp(level);
+        }
+    }
+
+    private void tickPounce(ServerLevel level, LivingEntity target, double dist) {
+        face(target.getEyePosition(), stateTicks < 6 ? 30 : 8);
+        if (stateTicks == 5) {
+            Vec3 lead = target
+                .position()
+                .add(target.getDeltaMovement().multiply(7, 0, 7))
+                .subtract(position());
+            double h = Math.max(0.1, lead.horizontalDistance());
+            double v = Math.min(0.95, h * 0.105 + 0.12);
+            setDeltaMovement((lead.x / h) * v, 0.40 + Math.clamp(lead.y * 0.08, 0, 0.3), (lead.z / h) * v);
+            hasImpulse = true;
+            playSound(ModContent.ATTACK.get(), 1.4F, 0.85F);
+            playSound(ModContent.SNARL.get(), 2.0F, 0.95F);
+        }
+        if (stateTicks >= 8 && !pounceHit && dist < 3.0) {
+            pounceHit = true;
+            strike(level, target, 1.25F);
+        }
+        if (stateTicks >= POUNCE_TICKS) {
+            pounceCooldown = 110 + random.nextInt(80);
+            attackCooldown = 12;
+            repath = 0;
+            setState(WailmawState.QUAD);
+        }
+    }
+
+    private void attack(ServerLevel level, LivingEntity target, double dist, WailmawState state) {
+        double reach = 2.5 + target.getBbWidth() * 0.5;
+        if (hitTimer >= 0) {
+            if (--hitTimer < 0) {
+                Vec3 to = target.position().subtract(position());
+                float yaw = yBodyRot * Mth.DEG_TO_RAD;
+                double ahead = (-Mth.sin(yaw) * to.x + Mth.cos(yaw) * to.z) / Math.max(0.01, to.horizontalDistance());
+                if (
+                    dist < reach + 0.9 && Math.abs(to.y) < 3.6 && (ahead > 0.1 || dist < 1.4) && hasLineOfSight(target)
+                ) {
+                    strike(level, target, 1);
+                    if (attackKind == EVENT_BITE || attackKind == EVENT_QUAD_BITE) {
+                        playSound(ModContent.BITE.get(), 1.8F, 0.95F + random.nextFloat() * 0.1F);
+                    }
+                }
+            }
+        } else if (
+            attackCooldown <= 0 &&
+            dist < reach &&
+            state != WailmawState.STUMBLE &&
+            state != WailmawState.RISE &&
+            Math.abs(target.getY() - getY()) < 3.6 &&
+            hasLineOfSight(target)
+        ) {
+            int r = random.nextInt(5);
+            attackKind =
+                state == WailmawState.QUAD
+                    ? EVENT_QUAD_BITE
+                    : r < 2
+                      ? EVENT_CLAW_RIGHT
+                      : r < 4
+                        ? EVENT_CLAW_LEFT
+                        : EVENT_BITE;
+            broadcast(attackKind);
+            playSound(ModContent.ATTACK.get(), 1.2F, 0.92F + random.nextFloat() * 0.16F);
+            playSound(ModContent.SNARL.get(), 1.8F, 0.92F + random.nextFloat() * 0.16F);
+            hitTimer = HIT_TICK;
+            attackCooldown = 24 + random.nextInt(8);
+        }
+    }
+
+    // a damage type json would bring up the experimental world warning
+    public DamageSource mauling() {
+        return new DamageSource(damageSources().mobAttack(this).typeHolder(), this) {
+            @Override
+            public Component getLocalizedDeathMessage(LivingEntity victim) {
+                return Component.translatable(
+                    "death.attack.wailmaw_mauled",
+                    victim.getDisplayName(),
+                    WailmawEntity.this.getDisplayName()
+                );
+            }
+        };
+    }
+
+    private void strike(ServerLevel level, LivingEntity target, float factor) {
+        DamageSource source = mauling();
+        if (target.hurt(source, WailmawConfig.ATTACK_DAMAGE.get().floatValue() * factor)) {
+            float yaw = getYRot() * Mth.DEG_TO_RAD;
+            target.knockback(getKnockback(target, source) * 0.5F, Mth.sin(yaw), -Mth.cos(yaw));
+            setDeltaMovement(getDeltaMovement().multiply(0.6, 1, 0.6));
+            setLastHurtMob(target);
+            level.sendParticles(
+                new BlockParticleOption(ParticleTypes.BLOCK, Blocks.REDSTONE_BLOCK.defaultBlockState()),
+                target.getX(),
+                target.getY(0.6),
+                target.getZ(),
+                14,
+                0.25,
+                0.3,
+                0.25,
+                0.12
+            );
+            if (random.nextFloat() < WailmawConfig.HIT_BLOOD_CHANCE.get()) {
+                BloodStains.splatter(level, target.blockPosition(), 1, 1, random);
+            }
+            if (target.isDeadOrDying()) {
+                if (target instanceof OwnableEntity || target instanceof TamableAnimal) {
+                    beginFeed();
+                } else if (target instanceof Player) {
+                    BloodStains.splatter(level, target.blockPosition(), 6, 2, random);
+                    beginFeed();
+                }
+            }
+        }
+    }
+
+    public boolean maySmash() {
+        return getState().hunting() && WailmawConfig.BREAK_BLOCKS.get();
+    }
+
+    public boolean canSmash(BlockState state, BlockPos pos) {
+        return !state.isAir() && state.is(ModContent.SMASHABLE) && state.getDestroySpeed(level(), pos) >= 0;
+    }
+
+    private void giveUp(ServerLevel level) {
+        setTarget(null);
+        getNavigation().stop();
+        hitTimer = -1;
+        smasher.cancel();
+        calmTicks = 300;
+        spot = null;
+        setState(WailmawState.ROAM);
+    }
+
+    public void beginFeed() {
+        getNavigation().stop();
+        setDeltaMovement(Vec3.ZERO);
+        hitTimer = -1;
+        setState(WailmawState.FEED);
+    }
+
+    private void tickFeed(ServerLevel level) {
+        setDeltaMovement(getDeltaMovement().multiply(0.2, 1, 0.2));
+        if (stateTicks % 56 == 6) {
+            playSound(ModContent.FEED.get(), 1.6F, 0.95F + random.nextFloat() * 0.1F);
+        }
+        Player near = findPlayer(level);
+        boolean disturbed =
+            near != null && valid(near) && near.distanceToSqr(this) < 49 && stateTicks > 30 && hasLineOfSight(near);
+        if (disturbed) {
+            calmTicks = 0;
+            beginScream(level, near);
+        } else if (stateTicks > 280) {
+            giveUp(level);
+        }
+    }
+
+    private void beginDawn(ServerLevel level) {
+        boolean somebody = false;
+        for (Player p : level.players()) {
+            somebody |= p.distanceToSqr(this) < 80 * 80;
+        }
+        if (!somebody) {
+            discard();
+            return;
+        }
+        getNavigation().stop();
+        setTarget(null);
+        setState(WailmawState.DAWN);
+        playSound(ModContent.DAWN.get(), 2.0F, 1);
+        if (spot != null && WailmawConfig.LEAVE_BLOOD.get() && random.nextInt(3) > 0) {
+            BloodStains.traces(level, spot, position(), random);
+        }
+    }
+
+    private void tickDawn(ServerLevel level) {
+        setDeltaMovement(0, Math.min(0, getDeltaMovement().y), 0);
+        if (stateTicks > 32 && stateTicks % 2 == 0) {
+            BlockPos below = BlockPos.containing(getX(), getY() - 0.3, getZ());
+            BlockState ground = level.getBlockState(below);
+            level.sendParticles(
+                new BlockParticleOption(ParticleTypes.BLOCK, ground.isAir() ? Blocks.DIRT.defaultBlockState() : ground),
+                getX(),
+                getY() + 0.1,
+                getZ(),
+                14,
+                0.6,
+                0.1,
+                0.6,
+                0.08
+            );
+        }
+        if (stateTicks >= DAWN_TICKS) {
+            discard();
+        }
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float damage) {
+        boolean hurt = super.hurt(source, damage);
+        if (hurt && isAlive() && level() instanceof ServerLevel level) {
+            Entity by = source.getEntity();
+            WailmawState s = getState();
+            if (by instanceof LivingEntity living && valid(living) && living != this) {
+                if (s == WailmawState.ROAM || s.stalking() || s == WailmawState.FEED) {
+                    calmTicks = 0;
+                    beginScream(level, living);
+                } else if (
+                    s.hunting() &&
+                    living.distanceToSqr(this) < 16 &&
+                    !(getTarget() instanceof Player && !(living instanceof Player) && random.nextInt(3) > 0)
+                ) {
+                    setTarget(living);
+                }
+            }
+        }
+        return hurt;
+    }
+
+    @Override
+    protected void tickDeath() {
+        deathTime++;
+        setDeltaMovement(0, getDeltaMovement().y, 0);
+        if (deathTime >= DEATH_TICKS && level() instanceof ServerLevel level && !isRemoved()) {
+            level.sendParticles(
+                new BlockParticleOption(ParticleTypes.BLOCK, Blocks.ACACIA_WOOD.defaultBlockState()),
+                getX(),
+                getY() + 0.5,
+                getZ(),
+                90,
+                1.0,
+                0.3,
+                1.0,
+                0.05
+            );
+            level.sendParticles(ParticleTypes.LARGE_SMOKE, getX(), getY() + 0.5, getZ(), 30, 1.0, 0.3, 1.0, 0.02);
+            remove(Entity.RemovalReason.KILLED);
+        }
+    }
+
+    @Override
+    protected SoundEvent getHurtSound(DamageSource source) {
+        return ModContent.HURT.get();
+    }
+
+    @Override
+    protected SoundEvent getDeathSound() {
+        return ModContent.DEATH.get();
+    }
+
+    @Override
+    protected float getSoundVolume() {
+        return 2.0F;
+    }
+
+    @Override
+    protected void playStepSound(BlockPos pos, BlockState state) {
+        // steps are played on the client, see WailmawAnimator
+    }
+
+    @Override
+    public boolean removeWhenFarAway(double distSqr) {
+        return false;
+    }
+
+    @Override
+    public boolean requiresCustomPersistence() {
+        return true;
+    }
+
+    @Override
+    public void checkDespawn() {
+        if (level().getDifficulty() == Difficulty.PEACEFUL) {
+            discard();
+        } else {
+            noActionTime = 0;
+        }
+    }
+
+    // otherwise you can't sleep while it watches
+    @Override
+    public boolean isPreventingPlayerRest(Player player) {
+        return getState().hunting() || getState() == WailmawState.SCREAM;
+    }
+
+    @Override
+    public boolean canBeLeashed() {
+        return false;
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag out) {
+        super.addAdditionalSaveData(out);
+        if (prey != null) {
+            out.putUUID("prey", prey);
+        }
+        out.putBoolean("owns_night", ownsNight);
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag in) {
+        super.readAdditionalSaveData(in);
+        prey = in.hasUUID("prey") ? in.getUUID("prey") : null;
+        ownsNight = in.getBoolean("owns_night");
+    }
+
+    public boolean stalkNow(ServerLevel level, Player player) {
+        prey = player.getUUID();
+        pickSpot(level, player, 9);
+        Vec3 p = spot == null ? null : spot.behind(level, player.position());
+        if (p == null) {
+            return false;
+        }
+        moveTo(p);
+        beginStalk(level, player);
+        return true;
+    }
+
+    public void huntNow(ServerLevel level, LivingEntity target) {
+        calmTicks = 0;
+        beginScream(level, target);
+    }
+
+    public void forceState(WailmawState state) {
+        if (state == WailmawState.STUMBLE) {
+            playSound(ModContent.STUMBLE.get(), 2.0F, 1);
+        }
+        quadTimer = 200;
+        setState(state);
+    }
+}

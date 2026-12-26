@@ -1,0 +1,38 @@
+// Build and copy the jar to the mods folder:  gradlew.bat install
+// Compiles against the game files CurseForge already downloaded, nothing else is fetched except Gradle itself.
+plugins {
+    id 'java'
+}
+
+version = '1.0.0'
+
+// <CurseForge>/minecraft/Install/libraries, or pass gradlew.bat install -PcurseforgeLibraries=D:/.../Install/libraries
+def libraries = file(findProperty('curseforgeLibraries') ?: '../../../Install/libraries')
+def jars = file('gradle/classpath.txt').readLines().collect { it.trim() }.findAll { it && !it.startsWith('#') }.collect { new File(libraries, it) }
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+dependencies {
+    compileOnly files(jars)
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-proc:none']
+    doFirst {
+        def missing = jars.findAll { !it.exists() }
+        if (missing) {
+            throw new GradleException("Library not found: ${missing[0]}\nNeoForge 21.1.268 (Minecraft 1.21.1) has to be installed through CurseForge.")
+        }
+    }
+}
+
+tasks.register('install', Copy) {
+    description = 'Builds the mod and puts it into the mods folder of the profile.'
+    from tasks.named('jar')
+    into file('../mods')
+}

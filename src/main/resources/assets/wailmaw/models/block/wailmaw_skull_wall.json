@@ -1,0 +1,13 @@
+{
+ "loader": "neoforge:obj",
+ "model": "wailmaw:models/block/wailmaw_skull_wall.obj",
+ "flip_v": true,
+ "automatic_culling": false,
+ "render_type": "minecraft:cutout",
+ "ambientocclusion": false,
+ "textures": {
+  "particle": "wailmaw:block/wailmaw_skull",
+  "all": "wailmaw:block/wailmaw_skull"
+ },
+ "display": {}
+}
