@@ -335,6 +335,82 @@
       }
     ]
   },
+  "swim": {
+    "subtitle": "subtitles.wailmaw.swim",
+    "sounds": [
+      {
+        "name": "wailmaw:swim_1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "wailmaw:swim_2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "wailmaw:swim_3",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "wailmaw:swim_4",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "splash": {
+    "subtitle": "subtitles.wailmaw.splash",
+    "sounds": [
+      {
+        "name": "wailmaw:splash_1",
+        "attenuation_distance": 36
+      },
+      {
+        "name": "wailmaw:splash_2",
+        "attenuation_distance": 36
+      },
+      {
+        "name": "wailmaw:splash_3",
+        "attenuation_distance": 36
+      }
+    ]
+  },
+  "wade": {
+    "subtitle": "subtitles.wailmaw.wade",
+    "sounds": [
+      {
+        "name": "wailmaw:wade_1"
+      },
+      {
+        "name": "wailmaw:wade_2"
+      },
+      {
+        "name": "wailmaw:wade_3"
+      },
+      {
+        "name": "wailmaw:wade_4"
+      }
+    ]
+  },
+  "tear": {
+    "subtitle": "subtitles.wailmaw.tear",
+    "sounds": [
+      {
+        "name": "wailmaw:tear_1",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "wailmaw:tear_2",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "wailmaw:tear_3",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "wailmaw:tear_4",
+        "attenuation_distance": 40
+      }
+    ]
+  },
   "bury": {
     "subtitle": "subtitles.wailmaw.bury",
     "sounds": [
