@@ -335,17 +335,17 @@ public final class WailmawAnimator implements WailmawEntity.ClientBrain {
         float yaw = mob.yBodyRot * Mth.DEG_TO_RAD;
         double x = mob.getX() - Mth.sin(yaw) * ahead;
         double z = mob.getZ() + Mth.cos(yaw) * ahead;
-        BlockPos.MutableBlockPos p = BlockPos.containing(x, mob.getY() + 1.6, z).mutable();
-        for (int i = 0; i < 4; i++) {
+        BlockPos.MutableBlockPos p = BlockPos.containing(x, mob.getY() + 2.6, z).mutable();
+        for (int i = 0; i < 6; i++) {
             BlockState state = mob.level().getBlockState(p);
             var shape = state.is(BlockTags.LEAVES) ? Shapes.empty() : state.getCollisionShape(mob.level(), p);
             if (!shape.isEmpty()) {
                 double top = p.getY() + shape.max(Direction.Axis.Y) - mob.getY();
-                return i == 0 ? 0 : Math.clamp(top, -1.6, 1.6); // the first one is a wall
+                return i == 0 ? 0 : Math.clamp(top, -2.2, 2.2); // the first one is a wall
             }
             p.move(Direction.DOWN);
         }
-        return -1.6;
+        return -2.2;
     }
 
     private void play(String name, boolean additive, boolean[] mask, float in, float out) {

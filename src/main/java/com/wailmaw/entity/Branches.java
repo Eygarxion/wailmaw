@@ -60,11 +60,14 @@ class Branches {
     // true while it is busy with a branch
     boolean tick(ServerLevel level) {
         if (tearTimer >= 0) {
-            float yaw = (float) (Mth.atan2(dir.z, dir.x) * Mth.RAD_TO_DEG) - 90;
-            mob.setYRot(Mth.approachDegrees(mob.getYRot(), yaw, 9));
             if (--tearTimer == TEAR_TICKS - WailmawEntity.HIT_TICK) {
                 tear(level);
             }
+            if (tearTimer < 5) {
+                return false; // already walks on
+            }
+            float yaw = (float) (Mth.atan2(dir.z, dir.x) * Mth.RAD_TO_DEG) - 90;
+            mob.setYRot(Mth.approachDegrees(mob.getYRot(), yaw, 9));
             return true;
         }
         dir = heading();
@@ -74,7 +77,7 @@ class Branches {
             brush(level);
         }
         look(level);
-        float low = room >= TALL ? 0 : room == 5 ? 0.5F : room == 4 ? 1 : 2;
+        float low = room >= TALL ? 0 : room == 5 ? 0.5F : room == 4 ? 1 : room == 3 ? 1.4F : 2;
         if (low == 0) {
             patience = 3 + mob.getRandom().nextInt(7);
         } else if (
@@ -95,10 +98,10 @@ class Branches {
     // what touches the body gives way
     void brush(ServerLevel level) {
         float low = mob.crouch();
-        double back = mob.swims() ? -3.4 : low >= 2 ? -2.4 : low >= 1 ? -1.4 : -0.6;
+        double back = mob.swims() ? -3.4 : low > 1.5 ? -2.4 : low >= 1 ? -1.4 : -0.6;
         double front = low >= 1 ? 2.8 : 2;
-        double side = low >= 2 ? 1.6 : 0.9;
-        double top = mob.swims() ? 2.6 : low >= 2 ? 1.6 : low >= 1 ? 3.3 : 5 - low;
+        double side = low > 1.5 ? 1.6 : 0.9;
+        double top = mob.swims() ? 2.6 : low > 1.5 ? 1.6 : low >= 1 ? 2.9 : 5 - low;
         Vec3 ahead = Vec3.directionFromRotation(0, mob.yBodyRot);
         int broken = 0;
         for (double a = back; a <= front; a += 0.45) {
@@ -140,15 +143,18 @@ class Branches {
         crowd = 0;
         roof = false;
         int y = Mth.floor(mob.getY() + 0.3);
+        var path = mob.getNavigation().getPath();
+        // it needs the room before it can take the step
+        int here = path != null && !path.isDone() && path.getNextNodePos().getY() > y ? y + 1 : y;
         Set<Long> seen = new HashSet<>();
         // what only touches a shoulder is no reason to stop, see brush
-        double wide = mob.crouch() >= 2 ? 1 : 0.6;
+        double wide = mob.crouch() > 1.5 ? 1 : 0.6;
         for (double ahead = -0.9; ahead < 7; ahead += 0.65) {
             for (double side = -wide; side <= wide; side += wide / 2) {
                 int x = Mth.floor(mob.getX() + dir.x * ahead - dir.z * side);
                 int z = Mth.floor(mob.getZ() + dir.z * ahead + dir.x * side);
                 if (seen.add(BlockPos.asLong(x, 0, z))) {
-                    column(level, x, y, z, ahead < 3.2);
+                    column(level, x, ahead < 0.9 ? here : y, z, ahead < 3.2);
                 }
             }
         }

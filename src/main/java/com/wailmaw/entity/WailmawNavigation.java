@@ -155,7 +155,7 @@ public final class WailmawNavigation extends GroundPathNavigation {
             if (room == 2 && !currentContext.getBlockState(new BlockPos(n.x, n.y + 2, n.z)).is(BlockTags.LEAVES)) {
                 return -1;
             }
-            float effort = room >= Branches.TALL ? 0 : room > 3 ? 0.5F : room >= 2 ? 1.2F : 7;
+            float effort = room >= Branches.TALL ? 0 : room > 3 ? 0.8F : room >= 2 ? 2 : 8;
             for (Direction d : Direction.Plane.HORIZONTAL) {
                 int side = Branches.room(currentContext.level(), n.x + d.getStepX(), n.y + 1, n.z + d.getStepZ());
                 if (side < Branches.TALL - 1) {
@@ -178,26 +178,30 @@ public final class WailmawNavigation extends GroundPathNavigation {
             PathType from
         ) {
             Node node = super.findAcceptedNode(x, y, z, climb, floor, direction, from);
-            if (!creature.getState().hunting()) {
-                if (node != null && node.costMalus >= 0) {
-                    float effort = effort(node);
-                    node.costMalus = effort < 0 ? effort : Math.max(node.costMalus, effort);
-                }
-                return node;
+            boolean hunting = creature.getState().hunting();
+            if (node == null && climb > 0 && (hunting || tearing)) {
+                node = stepUp(x, y, z, climb, floor, direction, from);
             }
-            if (node != null || climb <= 0) {
-                return node;
+            if (!hunting && node != null && node.costMalus >= 0) {
+                float effort = effort(node);
+                node.costMalus = effort < 0 ? effort : Math.max(node.costMalus, effort);
             }
+            return node;
+        }
+
+        @Nullable
+        private Node stepUp(int x, int y, int z, int climb, double floor, Direction direction, PathType from) {
             Node up = super.findAcceptedNode(x, y + 1, z, climb - 1, floor, direction, from);
             if (up == null || up.costMalus < 0 || up.y != y + 1) {
                 return null;
             }
             BlockPos over = new BlockPos(x - direction.getStepX(), y + 2, z - direction.getStepZ());
             BlockState state = currentContext.getBlockState(over);
-            return state.getCollisionShape(currentContext.level(), over).isEmpty() ||
-                (smashing && creature.canSmash(state, over))
-                ? up
-                : null;
+            boolean open =
+                state.getCollisionShape(currentContext.level(), over).isEmpty() ||
+                (tearing && state.is(BlockTags.LEAVES)) ||
+                (smashing && creature.canSmash(state, over));
+            return open ? up : null;
         }
 
         @Override

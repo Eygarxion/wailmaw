@@ -41,6 +41,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.AABB;
@@ -462,6 +463,9 @@ public class WailmawEntity extends Monster {
         if (isInWater() && !swims() && horizontalCollision && getDeltaMovement().y < 0.3) {
             setDeltaMovement(getDeltaMovement().x, 0.38, getDeltaMovement().z);
         }
+        if (horizontalCollision && onGround() && getMoveControl().hasWanted()) {
+            slideOffCorner();
+        }
         if (swims() && state.low) {
             state = WailmawState.CHASE;
             setState(state);
@@ -486,6 +490,15 @@ public class WailmawEntity extends Monster {
             case FEED -> tickFeed(level);
             case DAWN -> tickDawn(level);
         }
+    }
+
+    // caught by a hair on a corner it would walk on the spot, the middle of the block is always free
+    private void slideOffCorner() {
+        double dx = getMoveControl().getWantedX() - getX();
+        double dz = getMoveControl().getWantedZ() - getZ();
+        double l = Math.max(0.01, Math.sqrt(dx * dx + dz * dz));
+        double off = ((Mth.floor(getX()) + 0.5 - getX()) * -dz + (Mth.floor(getZ()) + 0.5 - getZ()) * dx) / l;
+        push((-dz / l) * off * 0.3, 0, (dx / l) * off * 0.3);
     }
 
     private boolean valid(@Nullable LivingEntity e) {
@@ -662,15 +675,22 @@ public class WailmawEntity extends Monster {
     }
 
     private void wander(ServerLevel level) {
-        if (getNavigation().isDone() && random.nextInt(60) == 0) {
-            if (random.nextInt(3) == 0) {
-                broadcast(EVENT_LOOK);
-                playSound(ModContent.SNIFF.get(), 1.2F, 1);
-            } else {
-                double a = random.nextDouble() * Math.PI * 2;
-                double r = 6 + random.nextDouble() * 10;
-                getNavigation().moveTo(getX() + Math.cos(a) * r, getY(), getZ() + Math.sin(a) * r, ROAM_SPEED);
-            }
+        if (!getNavigation().isDone() || random.nextInt(swims() ? 10 : 60) > 0) {
+            return;
+        }
+        if (random.nextInt(3) == 0 && !swims()) {
+            broadcast(EVENT_LOOK);
+            playSound(ModContent.SNIFF.get(), 1.2F, 1);
+            return;
+        }
+        double a = random.nextDouble() * Math.PI * 2;
+        double r = (swims() ? 12 : 6) + random.nextDouble() * 10;
+        int x = Mth.floor(getX() + Math.cos(a) * r);
+        int z = Mth.floor(getZ() + Math.sin(a) * r);
+        int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+        // out of the water it only goes in for a reason
+        if (level.getFluidState(new BlockPos(x, y - 1, z)).isEmpty() || random.nextInt(8) == 0) {
+            getNavigation().moveTo(x + 0.5, y, z + 0.5, ROAM_SPEED);
         }
     }
 
