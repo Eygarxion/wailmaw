@@ -9,5 +9,23 @@
   "particle": "wailmaw:block/wailmaw_skull",
   "all": "wailmaw:block/wailmaw_skull"
  },
- "display": {}
+ "display": {
+  "fixed": {
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "translation": [
+    2.6,
+    -3.6,
+    -5.8
+   ],
+   "scale": [
+    0.72,
+    0.72,
+    0.72
+   ]
+  }
+ }
 }

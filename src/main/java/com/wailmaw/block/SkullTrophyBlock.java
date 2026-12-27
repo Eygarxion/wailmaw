@@ -20,10 +20,12 @@ public class SkullTrophyBlock extends GoreBlock {
 
     public static final BooleanProperty HANGING = BooleanProperty.create("hanging");
 
-    private static final VoxelShape NORTH = Block.box(2, 1, 2, 14, 15, 16);
-    private static final VoxelShape SOUTH = Block.box(2, 1, 0, 14, 15, 14);
-    private static final VoxelShape WEST = Block.box(2, 1, 2, 16, 15, 14);
-    private static final VoxelShape EAST = Block.box(0, 1, 2, 14, 15, 14);
+    private static final VoxelShape FLOOR_Z = Block.box(2, 0, 0, 14, 12, 16);
+    private static final VoxelShape FLOOR_X = Block.box(0, 0, 2, 16, 12, 14);
+    private static final VoxelShape NORTH = Block.box(1, 0, 1, 15, 16, 16);
+    private static final VoxelShape SOUTH = Block.box(1, 0, 0, 15, 16, 15);
+    private static final VoxelShape WEST = Block.box(1, 0, 1, 16, 16, 15);
+    private static final VoxelShape EAST = Block.box(0, 0, 1, 15, 16, 15);
 
     public SkullTrophyBlock(BlockBehaviour.Properties properties) {
         super(properties, 12);
@@ -77,10 +79,11 @@ public class SkullTrophyBlock extends GoreBlock {
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        Direction facing = state.getValue(FACING);
         if (!state.getValue(HANGING)) {
-            return super.getShape(state, level, pos, context);
+            return facing.getAxis() == Direction.Axis.Z ? FLOOR_Z : FLOOR_X;
         }
-        return switch (state.getValue(FACING)) {
+        return switch (facing) {
             case SOUTH -> SOUTH;
             case WEST -> WEST;
             case EAST -> EAST;

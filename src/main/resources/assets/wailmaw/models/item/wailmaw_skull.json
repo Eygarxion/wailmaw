@@ -1,3 +1,18 @@
 {
-  "parent": "wailmaw:block/wailmaw_skull"
+  "loader": "neoforge:separate_transforms",
+  "gui_light": "front",
+  "base": {
+    "parent": "wailmaw:block/wailmaw_skull"
+  },
+  "perspectives": {
+    "gui": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "wailmaw:item/wailmaw_skull"
+      }
+    },
+    "fixed": {
+      "parent": "wailmaw:block/wailmaw_skull_wall"
+    }
+  }
 }

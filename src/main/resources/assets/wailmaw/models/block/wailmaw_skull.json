@@ -10,68 +10,10 @@
   "all": "wailmaw:block/wailmaw_skull"
  },
  "display": {
-  "gui": {
-   "rotation": [
-    18,
-    215,
-    0
-   ],
-   "translation": [
-    -0.5,
-    -1.5,
-    0
-   ],
-   "scale": [
-    0.62,
-    0.62,
-    0.62
-   ]
-  },
   "ground": {
-   "translation": [
-    0,
-    3,
-    0
-   ],
-   "scale": [
-    0.5,
-    0.5,
-    0.5
-   ]
-  },
-  "fixed": {
    "rotation": [
     0,
-    180,
-    0
-   ],
-   "translation": [
     0,
-    0,
-    0
-   ],
-   "scale": [
-    0.8,
-    0.8,
-    0.8
-   ]
-  },
-  "head": {
-   "translation": [
-    0,
-    12,
-    0
-   ],
-   "scale": [
-    1.15,
-    1.15,
-    1.15
-   ]
-  },
-  "thirdperson_righthand": {
-   "rotation": [
-    45,
-    45,
     0
    ],
    "translation": [
@@ -85,21 +27,55 @@
     0.45
    ]
   },
-  "firstperson_righthand": {
+  "head": {
    "rotation": [
     0,
-    215,
+    0,
     0
    ],
    "translation": [
     0,
-    2,
+    12,
+    2.5
+   ],
+   "scale": [
+    0.9,
+    0.9,
+    0.9
+   ]
+  },
+  "thirdperson_righthand": {
+   "rotation": [
+    72,
+    14,
     0
+   ],
+   "translation": [
+    -0.6,
+    1.9,
+    5.0
    ],
    "scale": [
     0.5,
     0.5,
     0.5
+   ]
+  },
+  "firstperson_righthand": {
+   "rotation": [
+    6,
+    150,
+    0
+   ],
+   "translation": [
+    2.4,
+    4.4,
+    -2.8
+   ],
+   "scale": [
+    0.42,
+    0.42,
+    0.42
    ]
   }
  }

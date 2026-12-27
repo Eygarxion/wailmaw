@@ -1,0 +1,7 @@
+newmtl all
+Kd 1 1 1
+map_Kd #all
+newmtl eyes
+Ka 1 1 1
+Kd 1 1 1
+map_Kd #all

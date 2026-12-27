@@ -462,5 +462,13 @@
         "name": "wailmaw:bone_break_2"
       }
     ]
+  },
+  "music_disc.do_not_answer": {
+    "sounds": [
+      {
+        "name": "wailmaw:records/do_not_answer",
+        "stream": true
+      }
+    ]
   }
 }

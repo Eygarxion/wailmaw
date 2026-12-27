@@ -6,12 +6,14 @@ import com.wailmaw.block.GoreBlock;
 import com.wailmaw.block.SkullTrophyBlock;
 import com.wailmaw.entity.PetCorpseEntity;
 import com.wailmaw.entity.WailmawEntity;
+import com.wailmaw.item.MaulItem;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.Entity;
@@ -21,6 +23,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Rarity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -80,7 +83,8 @@ public final class ModContent {
         GORE_PLACE = sound("gore_place"),
         GORE_BREAK = sound("gore_break"),
         BONE_PLACE = sound("bone_place"),
-        BONE_BREAK = sound("bone_break");
+        BONE_BREAK = sound("bone_break"),
+        SONG = sound("music_disc.do_not_answer");
 
     private static final SoundType FLESH = blockSounds(GORE_PLACE, GORE_BREAK);
     private static final SoundType BONES = blockSounds(BONE_PLACE, BONE_BREAK);
@@ -117,6 +121,17 @@ public final class ModContent {
         "wailmaw_skull",
         SkullTrophyBlock::new,
         gore().sound(BONES).mapColor(MapColor.SAND).strength(1.0F)
+    );
+
+    public static final Supplier<Item> WAILMAW_MAUL = item("wailmaw_maul", MaulItem::new);
+    // data/wailmaw/jukebox_song/do_not_answer.json
+    public static final Supplier<Item> MUSIC_DISC = item("music_disc_do_not_answer", p ->
+        new Item(
+            p
+                .stacksTo(1)
+                .rarity(Rarity.RARE)
+                .jukeboxPlayable(ResourceKey.create(Registries.JUKEBOX_SONG, Wailmaw.id("do_not_answer")))
+        )
     );
 
     public static final Supplier<CreativeModeTab> TAB = TABS.register("wailmaw", () ->

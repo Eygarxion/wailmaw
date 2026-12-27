@@ -1,0 +1,82 @@
+{
+ "loader": "neoforge:obj",
+ "model": "wailmaw:models/item/wailmaw_maul_held.obj",
+ "flip_v": true,
+ "automatic_culling": false,
+ "render_type": "minecraft:cutout",
+ "ambientocclusion": false,
+ "textures": {
+  "particle": "wailmaw:block/wailmaw_skull",
+  "all": "wailmaw:block/wailmaw_skull"
+ },
+ "display": {
+  "ground": {
+   "rotation": [
+    0,
+    0,
+    70
+   ],
+   "translation": [
+    0,
+    3,
+    0
+   ],
+   "scale": [
+    0.5,
+    0.5,
+    0.5
+   ]
+  },
+  "fixed": {
+   "rotation": [
+    42.6,
+    -38.9,
+    55.6
+   ],
+   "translation": [
+    5.4,
+    -4.1,
+    0
+   ],
+   "scale": [
+    0.56,
+    0.56,
+    0.56
+   ]
+  },
+  "thirdperson_righthand": {
+   "rotation": [
+    28,
+    0,
+    0
+   ],
+   "translation": [
+    0,
+    -1.6,
+    1.5
+   ],
+   "scale": [
+    0.74,
+    0.74,
+    0.74
+   ]
+  },
+  "firstperson_righthand": {
+   "rotation": [
+    0,
+    62,
+    -24
+   ],
+   "translation": [
+    3.5,
+    -1.1,
+    -3.4
+   ],
+   "scale": [
+    0.48,
+    0.48,
+    0.48
+   ]
+  }
+ }
+}
