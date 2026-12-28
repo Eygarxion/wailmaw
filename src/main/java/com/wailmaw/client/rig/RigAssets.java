@@ -60,12 +60,6 @@ public final class RigAssets implements ResourceManagerReloadListener {
                 }
             });
         }
-        LOG.info(
-            "Wailmaw: {} models ({} faces in the creature), {} animations",
-            models.size(),
-            body == null ? 0 : body.quadCount,
-            clips.size()
-        );
     }
 
     public RigModel model(String key) {

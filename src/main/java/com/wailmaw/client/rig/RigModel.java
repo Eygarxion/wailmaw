@@ -27,7 +27,6 @@ public final class RigModel {
     public final int[] mirror;
     private final Quad[][] quads;
     private final Map<String, Integer> index = new HashMap<>();
-    public final int quadCount;
 
     private record Quad(float[] xyz, float[] uv, float nx, float ny, float nz) {}
 
@@ -40,7 +39,6 @@ public final class RigModel {
         rest = new Quaternionf[n];
         mirror = new int[n];
         quads = new Quad[n][];
-        int total = 0;
         for (int i = 0; i < n; i++) {
             JsonObject b = bones.get(i);
             names[i] = b.get("name").getAsString();
@@ -62,9 +60,7 @@ public final class RigModel {
                 }
             }
             quads[i] = out.toArray(Quad[]::new);
-            total += out.size();
         }
-        quadCount = total;
         for (int i = 0; i < n; i++) {
             String s = names[i];
             String o = s.contains("_L") ? s.replace("_L", "_R") : s.contains("_R") ? s.replace("_R", "_L") : s;

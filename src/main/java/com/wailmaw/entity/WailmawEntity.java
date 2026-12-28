@@ -470,10 +470,8 @@ public class WailmawEntity extends Monster {
         }
         super.tick();
         stateTicks++;
-        if (level().isClientSide()) {
-            if (client != null) {
-                client.tick();
-            }
+        if (level().isClientSide() && client != null) {
+            client.tick();
         }
     }
 
@@ -728,10 +726,10 @@ public class WailmawEntity extends Monster {
             return;
         }
         if (nowhere >= 0 && closeEnoughToAttack(level, player)) {
-            beginScream(level, player);
+            beginScream(player);
             return;
         }
-        ambience(level, 160, 300);
+        ambience(160, 300);
         if (spot == null) {
             if (stateTicks % 40 == 5) {
                 pickSpot(level, player, 12);
@@ -830,7 +828,7 @@ public class WailmawEntity extends Monster {
         }
         cornered = player.distanceToSqr(this) < 9 ? cornered + 1 : Math.max(0, cornered - 1);
         if (cornered > 20 && valid(player)) {
-            beginScream(level, player);
+            beginScream(player);
             return;
         }
         if (stateTicks < startle) {
@@ -854,10 +852,9 @@ public class WailmawEntity extends Monster {
             beginStalk(level, player);
             return true;
         }
-        if (getNavigation().isDone() || stateTicks % often == 0) {
-            if (!getNavigation().moveTo(goal.x, goal.y, goal.z, 0, speed)) {
-                roamFails++;
-            }
+        boolean again = getNavigation().isDone() || stateTicks % often == 0;
+        if (again && !getNavigation().moveTo(goal.x, goal.y, goal.z, 0, speed)) {
+            roamFails++;
         }
         if (d < 2.6 && getNavigation().isDone()) {
             getMoveControl().setWantedPosition(goal.x, goal.y, goal.z, speed);
@@ -885,7 +882,7 @@ public class WailmawEntity extends Monster {
         }
     }
 
-    private void ambience(ServerLevel level, int min, int max) {
+    private void ambience(int min, int max) {
         if (--growlTimer <= 0) {
             growlTimer = min + random.nextInt(Math.max(1, max - min));
             playSound(ModContent.IDLE.get(), 1.5F, 0.94F + random.nextFloat() * 0.12F);
@@ -943,7 +940,7 @@ public class WailmawEntity extends Monster {
             return;
         }
         if (closeEnoughToAttack(level, player)) {
-            beginScream(level, player);
+            beginScream(player);
             return;
         }
         boolean hiding = getState() == WailmawState.HIDE;
@@ -987,7 +984,7 @@ public class WailmawEntity extends Monster {
                     return;
                 }
                 if (calmTicks <= 0) {
-                    beginScream(level, player);
+                    beginScream(player);
                     return;
                 }
             }
@@ -1000,7 +997,7 @@ public class WailmawEntity extends Monster {
         }
 
         if (--cryTimer <= 0) {
-            cry(level, dist);
+            cry();
             int lo = WailmawConfig.CRY_MIN.get() * 20;
             int hi = Math.max(lo + 20, WailmawConfig.CRY_MAX.get() * 20);
             cryTimer = lo + random.nextInt(hi - lo);
@@ -1041,13 +1038,13 @@ public class WailmawEntity extends Monster {
         return off;
     }
 
-    private void cry(ServerLevel level, double dist) {
+    private void cry() {
         SoundEvent s = random.nextInt(4) == 0 ? ModContent.WAIL.get() : ModContent.HELP.get();
         playSound(s, WailmawConfig.CRY_VOLUME.get().floatValue(), 0.96F + random.nextFloat() * 0.08F);
         broadcast(EVENT_CRY);
     }
 
-    private void beginScream(ServerLevel level, LivingEntity target) {
+    private void beginScream(LivingEntity target) {
         setTarget(target);
         getNavigation().stop();
         branches.letGo();
@@ -1395,7 +1392,7 @@ public class WailmawEntity extends Monster {
             near != null && valid(near) && near.distanceToSqr(this) < 49 && stateTicks > 30 && hasLineOfSight(near);
         if (disturbed) {
             calmTicks = 0;
-            beginScream(level, near);
+            beginScream(near);
         } else if (stateTicks > 280) {
             giveUp();
         }
@@ -1456,7 +1453,7 @@ public class WailmawEntity extends Monster {
             if (by instanceof LivingEntity living && valid(living) && living != this) {
                 if (s.walking() || s.stalking() || s == WailmawState.FEED) {
                     calmTicks = 0;
-                    beginScream(level, living);
+                    beginScream(living);
                 } else if (
                     s.hunting() &&
                     living.distanceToSqr(this) < 16 &&
@@ -1576,7 +1573,7 @@ public class WailmawEntity extends Monster {
 
     public void huntNow(ServerLevel level, LivingEntity target) {
         calmTicks = 0;
-        beginScream(level, target);
+        beginScream(target);
     }
 
     public void forceState(WailmawState state) {
