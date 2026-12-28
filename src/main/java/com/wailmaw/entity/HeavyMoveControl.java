@@ -14,7 +14,8 @@ class HeavyMoveControl extends MoveControl {
 
     @Override
     protected float rotlerp(float a, float b, float max) {
-        return super.rotlerp(a, b, Math.min(max, body.getState().hunting() ? 28 : 9));
+        WailmawState state = body.getState();
+        return super.rotlerp(a, b, Math.min(max, state.hunting() ? 28 : state == WailmawState.SNEAK ? 20 : 9));
     }
 
     // vanilla waits for solid ground after a jump, in deep water that never comes

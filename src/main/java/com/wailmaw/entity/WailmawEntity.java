@@ -96,6 +96,7 @@ public class WailmawEntity extends Monster {
     // same as a sprinting player
     private static final double SPRINT = 0.36056;
     private static final double ROAM_SPEED = 0.443;
+    private static final double SNEAK_SPEED = 0.92;
     static final int SCREAM_TICKS = 54;
     static final int STUMBLE_TICKS = 24;
     static final int RISE_TICKS = 17;
@@ -147,6 +148,16 @@ public class WailmawEntity extends Monster {
     private int pounceCooldown;
     private int calmTicks;
     private int roamFails;
+    private int startle;
+    private int cornered;
+    // counts down after it found no tree to hide behind
+    private int nowhere;
+    // on its way to the next tree it only cares about being seen
+    private int bold;
+    // how often it changed trees because somebody came around the last one
+    private int slips;
+    // the distance he had walked when it last listened
+    private float steps;
     private int chaseTicks;
     private byte attackKind;
     private final BlockSmasher smasher = new BlockSmasher(this);
@@ -273,7 +284,7 @@ public class WailmawEntity extends Monster {
     // it lands on its hands and stays on all fours for a while
     void leaveWater() {
         entityData.set(SWIM, false);
-        if (getState() == WailmawState.ROAM) {
+        if (getState().walking()) {
             setLow(1);
             branches.stayLow(30);
         } else if (!isInWater()) {
@@ -285,7 +296,7 @@ public class WailmawEntity extends Monster {
     }
 
     public boolean onAllFours() {
-        return getState().low || (getState() == WailmawState.ROAM && crouch() >= 1);
+        return getState().low || (getState().walking() && crouch() >= 1);
     }
 
     public float trunk() {
@@ -319,7 +330,7 @@ public class WailmawEntity extends Monster {
         if (swims() || onAllFours()) {
             float yaw = yBodyRot * Mth.DEG_TO_RAD;
             Vec3 ahead = new Vec3(-Mth.sin(yaw), 0, Mth.cos(yaw)).scale(s);
-            double h = swims() ? 1.9 : state == WailmawState.ROAM && crouch() > 1 ? 1.8 : 2.7;
+            double h = swims() ? 1.9 : state.walking() && crouch() > 1 ? 1.8 : 2.7;
             AABB box = new AABB(p.x - w, p.y, p.z - w, p.x + w, p.y + h * s, p.z + w);
             return swims()
                 ? box.expandTowards(ahead).expandTowards(ahead.scale(-1.2))
@@ -419,7 +430,8 @@ public class WailmawEntity extends Monster {
             @Override
             public void clientTick() {
                 WailmawState s = WailmawEntity.this.getState();
-                float speed = s.stalking() ? 30 : s.hunting() ? 26 : s == WailmawState.SCREAM ? 18 : 9;
+                boolean alert = s == WailmawState.SCREAM || s == WailmawState.SNEAK;
+                float speed = s.stalking() ? 30 : s.hunting() ? 26 : alert ? 20 : 9;
                 if (swims()) {
                     speed *= 0.6F;
                 }
@@ -527,6 +539,7 @@ public class WailmawEntity extends Monster {
         }
         switch (state) {
             case ROAM -> tickRoam(level, player);
+            case SNEAK -> tickSneak(level, player);
             case PEEK, HIDE -> tickStalk(level, player);
             case SCREAM -> tickScream(level);
             case CHASE, STUMBLE, QUAD, RISE, POUNCE -> tickHunt(level, state);
@@ -584,6 +597,11 @@ public class WailmawEntity extends Monster {
 
     @Nullable
     private Player findPlayer(ServerLevel level) {
+        Player near = level.getNearestPlayer(this, 16);
+        if (near != null && near.isAlive()) {
+            prey = near.getUUID();
+            return near;
+        }
         if (
             prey != null &&
             level.getPlayerByUUID(prey) instanceof Player p &&
@@ -688,6 +706,15 @@ public class WailmawEntity extends Monster {
         if (swimming.climbs()) {
             return;
         }
+        bold--;
+        // from the air there is no way to anywhere
+        boolean stands = onGround() || isInWater();
+        if (--nowhere < 0 && stands && tickCount % 4 == 0 && player != null && notices(level, player)) {
+            if (takeCover(level, player)) {
+                return;
+            }
+            nowhere = 40;
+        }
         if (swims()) {
             setLow(0);
             if (smasher.mayTear(level)) {
@@ -700,7 +727,7 @@ public class WailmawEntity extends Monster {
             wander(level);
             return;
         }
-        if (closeEnoughToAttack(level, player)) {
+        if (nowhere >= 0 && closeEnoughToAttack(level, player)) {
             beginScream(level, player);
             return;
         }
@@ -729,24 +756,113 @@ public class WailmawEntity extends Monster {
             spot = null;
             return;
         }
-        double d = Math.sqrt(Mth.square(goal.x - getX()) + Mth.square(goal.z - getZ()));
-        if (d < 1.1 && Math.abs(goal.y - getY()) < 2) {
-            beginStalk(level, player);
+        if (arrives(level, player, goal, ROAM_SPEED, 40)) {
             return;
-        }
-        if (getNavigation().isDone() || stateTicks % 40 == 0) {
-            if (!getNavigation().moveTo(goal.x, goal.y, goal.z, 0, ROAM_SPEED)) {
-                roamFails++;
-            }
-        }
-        if (d < 2.6 && getNavigation().isDone()) {
-            getMoveControl().setWantedPosition(goal.x, goal.y, goal.z, ROAM_SPEED);
         }
         boolean slow = stateTicks > 1500 || roamFails > 6;
         if (slow && stateTicks % 20 == 0 && !Sight.anyoneSees(level, this)) {
             moveTo(goal);
             beginStalk(level, player);
         }
+    }
+
+    // it knows about somebody long before he stands in front of it
+    private boolean notices(ServerLevel level, Player p) {
+        double d = Math.sqrt(p.distanceToSqr(this));
+        double far = WailmawConfig.NOTICE_DISTANCE.get();
+        boolean walks = p.walkDist - steps > 0.3F && !p.isCrouching();
+        steps = p.walkDist;
+        // steps can be heard through anything
+        if (bold <= 0 && d < far * (!walks ? 0.16 : p.isSprinting() ? 0.66 : 0.45)) {
+            return true;
+        }
+        Vec3 eye = p.getEyePosition();
+        return (
+            d < far &&
+            (d < (bold > 0 ? 10 : far / 2) || Sight.facing(p, position().add(0, 2.5, 0), 0.5)) &&
+            (TreeFinder.clear(level, eye, headPosition()) || TreeFinder.clear(level, eye, position().add(0, 1.8, 0)))
+        );
+    }
+
+    private boolean takeCover(ServerLevel level, Player from) {
+        Vec3 him = from.position();
+        double close = Math.min(5, Math.sqrt(from.distanceToSqr(this)) - 1);
+        TreeSpot tree = TreeFinder.cover(level, position(), him, 24, stand -> {
+            Path path = getNavigation().createPath(stand.x, stand.y, stand.z, 0);
+            if (path == null || !path.canReach()) {
+                return false;
+            }
+            for (int i = 0; i < path.getNodeCount(); i++) {
+                if (path.getNodePos(i).getBottomCenter().distanceTo(him) < close) {
+                    return false;
+                }
+            }
+            return true;
+        });
+        if (tree == null) {
+            return false;
+        }
+        spot = tree;
+        roamFails = 0;
+        cornered = 0;
+        stareTicks = 0;
+        startle = 5 + random.nextInt(7);
+        getNavigation().stop();
+        setState(WailmawState.SNEAK);
+        return true;
+    }
+
+    // a moment of standing still, then it is gone behind the next tree
+    private void tickSneak(ServerLevel level, @Nullable Player player) {
+        if (swimming.climbs()) {
+            return;
+        }
+        Vec3 goal = spot == null || player == null ? null : spot.behind(level, player.position());
+        if (goal == null || stateTicks > 400) {
+            spot = null;
+            setState(WailmawState.ROAM);
+            return;
+        }
+        if (!swims()) {
+            branches.hurry(level);
+        } else if (smasher.mayTear(level)) {
+            branches.brush(level);
+        }
+        cornered = player.distanceToSqr(this) < 9 ? cornered + 1 : Math.max(0, cornered - 1);
+        if (cornered > 20 && valid(player)) {
+            beginScream(level, player);
+            return;
+        }
+        if (stateTicks < startle) {
+            face(player.getEyePosition(), 14);
+            return;
+        }
+        // over its shoulder
+        getLookControl().setLookAt(player, 30, 50);
+        if (arrives(level, player, goal, SNEAK_SPEED, 10)) {
+            return;
+        }
+        if ((roamFails > 4 || stateTicks > 200) && stateTicks % 20 == 0 && !Sight.anyoneSees(level, this)) {
+            moveTo(goal);
+            beginStalk(level, player);
+        }
+    }
+
+    private boolean arrives(ServerLevel level, Player player, Vec3 goal, double speed, int often) {
+        double d = Math.sqrt(Mth.square(goal.x - getX()) + Mth.square(goal.z - getZ()));
+        if (d < 1.1 && Math.abs(goal.y - getY()) < 2) {
+            beginStalk(level, player);
+            return true;
+        }
+        if (getNavigation().isDone() || stateTicks % often == 0) {
+            if (!getNavigation().moveTo(goal.x, goal.y, goal.z, 0, speed)) {
+                roamFails++;
+            }
+        }
+        if (d < 2.6 && getNavigation().isDone()) {
+            getMoveControl().setWantedPosition(goal.x, goal.y, goal.z, speed);
+        }
+        return false;
     }
 
     private void wander(ServerLevel level) {
@@ -864,9 +980,16 @@ public class WailmawEntity extends Monster {
                 Math.abs(off) > 1.0 && dist < 14 && Sight.sees(level, player, position().add(0, 1.8, 0), 0.6)
                     ? exposedTicks + 1
                     : 0;
-            if (exposedTicks > 12 && calmTicks <= 0 && valid(player)) {
-                beginScream(level, player);
-                return;
+            if (exposedTicks > 12 && valid(player)) {
+                exposedTicks = 0;
+                if (slips < 2 && takeCover(level, player)) {
+                    slips++;
+                    return;
+                }
+                if (calmTicks <= 0) {
+                    beginScream(level, player);
+                    return;
+                }
             }
         } else {
             seenTicks = Math.max(0, seenTicks + (threat == 2 ? 4 : threat == 1 ? 1 : -1));
@@ -889,6 +1012,8 @@ public class WailmawEntity extends Monster {
             relocateTimer = 1500 + random.nextInt(1800);
             if (!Sight.anyoneSees(level, this)) {
                 pickSpot(level, player, 10);
+                slips = 0;
+                bold = 600;
                 setState(WailmawState.ROAM);
             }
         }
@@ -1241,6 +1366,7 @@ public class WailmawEntity extends Monster {
         hitTimer = -1;
         smasher.cancel();
         calmTicks = 300;
+        slips = 0;
         spot = null;
         swimming.surface();
         avoidWater(true);
@@ -1328,7 +1454,7 @@ public class WailmawEntity extends Monster {
             Entity by = source.getEntity();
             WailmawState s = getState();
             if (by instanceof LivingEntity living && valid(living) && living != this) {
-                if (s == WailmawState.ROAM || s.stalking() || s == WailmawState.FEED) {
+                if (s.walking() || s.stalking() || s == WailmawState.FEED) {
                     calmTicks = 0;
                     beginScream(level, living);
                 } else if (

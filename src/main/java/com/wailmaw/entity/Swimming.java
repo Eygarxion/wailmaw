@@ -39,7 +39,7 @@ class Swimming {
     boolean deepEnough() {
         if (ledge != null) {
             WailmawState state = mob.getState();
-            if (mob.isAlive() && (state == WailmawState.ROAM || state.hunting())) {
+            if (mob.isAlive() && (state.walking() || state.hunting())) {
                 return true;
             }
             letGo();
@@ -57,7 +57,8 @@ class Swimming {
     }
 
     double speed() {
-        return mob.getState().hunting() ? FAST * WailmawConfig.RUN_SPEED.get() : SLOW;
+        WailmawState state = mob.getState();
+        return state.hunting() ? FAST * WailmawConfig.RUN_SPEED.get() : state == WailmawState.SNEAK ? 2 * SLOW : SLOW;
     }
 
     void surface() {

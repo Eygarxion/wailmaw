@@ -8,6 +8,7 @@ public final class WailmawConfig {
     public static final ModConfigSpec SPEC;
     public static final ModConfigSpec.DoubleValue NIGHT_CHANCE;
     public static final ModConfigSpec.IntValue SEARCH_RADIUS;
+    public static final ModConfigSpec.IntValue NOTICE_DISTANCE;
     public static final ModConfigSpec.DoubleValue TRIGGER_DISTANCE;
     public static final ModConfigSpec.DoubleValue PET_KILL_CHANCE;
     public static final ModConfigSpec.IntValue PET_RADIUS;
@@ -32,8 +33,11 @@ public final class WailmawConfig {
             .comment("How far from the player it looks for a tree to hide behind.")
             .defineInRange("treeSearchRadius", 40, 16, 64);
         b.pop().push("stalking");
+        NOTICE_DISTANCE = b
+            .comment("How far away it notices a player and hides behind a tree.")
+            .defineInRange("noticeDistance", 48, 8, 64);
         TRIGGER_DISTANCE = b
-            .comment("It attacks when the player comes this close.")
+            .comment("It attacks when the player comes this close to its tree.")
             .defineInRange("triggerDistance", 6.5, 2.0, 24.0);
         CRY_MIN = b.comment("Shortest pause between cries for help.").defineInRange("crySecondsMin", 14, 3, 600);
         CRY_MAX = b.comment("Longest pause between cries for help.").defineInRange("crySecondsMax", 34, 3, 900);

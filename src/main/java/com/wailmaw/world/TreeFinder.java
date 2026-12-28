@@ -34,44 +34,16 @@ public final class TreeFinder {
         Predicate<TreeSpot> allowed
     ) {
         List<Candidate> found = new ArrayList<>();
-        Set<Long> seen = new HashSet<>();
-        int wx = (int) Math.floor(watched.x);
-        int wz = (int) Math.floor(watched.z);
-        int r = (int) Math.ceil(max);
-        int y = (int) Math.round(watched.y);
-        for (int cx = (wx - r) >> 4; cx <= (wx + r) >> 4; cx++) {
-            for (int cz = (wz - r) >> 4; cz <= (wz + r) >> 4; cz++) {
-                LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
-                if (chunk == null) {
-                    continue;
-                }
-                for (int i = 0; i < 256; i++) {
-                    int x = (cx << 4) + (i & 15),
-                        z = (cz << 4) + (i >> 4);
-                    double d = Math.sqrt(sq(x + 0.5 - watched.x) + sq(z + 0.5 - watched.z));
-                    if (d < min || d > max) {
-                        continue;
-                    }
-                    // this heightmap skips leaves, so a tree gives its top log
-                    int top = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x & 15, z & 15);
-                    if (Math.abs(top - y) < 48 && log(chunk.getBlockState(new BlockPos(x, top, z)))) {
-                        TreeSpot spot = probe(level, x, z, top, y, seen);
-                        if (spot != null && allowed.test(spot)) {
-                            double h = Math.sqrt(sq(spot.x() - home.x) + sq(spot.z() - home.z));
-                            found.add(
-                                new Candidate(
-                                    spot,
-                                    random.nextDouble() * 8 -
-                                        Math.abs(d - (min * 0.55 + max * 0.45)) * 0.35 -
-                                        h * 0.12 -
-                                        spot.low() * 4 +
-                                        (spot.half() > 0.6 ? 5 : 0) -
-                                        Math.abs(spot.y() - watched.y) * 0.5
-                                )
-                            );
-                        }
-                    }
-                }
+        for (TreeSpot spot : around(level, watched, min, max)) {
+            if (allowed.test(spot)) {
+                double score =
+                    random.nextDouble() * 8 -
+                    Math.abs(apart(spot, watched) - (min * 0.55 + max * 0.45)) * 0.35 -
+                    apart(spot, home) * 0.12 -
+                    spot.low() * 4 +
+                    (spot.half() > 0.6 ? 5 : 0) -
+                    Math.abs(spot.y() - watched.y) * 0.5;
+                found.add(new Candidate(spot, score));
             }
         }
         found.sort((a, b) -> Double.compare(b.score, a.score));
@@ -92,7 +64,79 @@ public final class TreeFinder {
         return best;
     }
 
+    // the quickest way out of somebody's sight: a tree close by, but not one next to him
+    @Nullable
+    public static TreeSpot cover(ServerLevel level, Vec3 me, Vec3 him, double reach, Predicate<Vec3> reachable) {
+        double now = Math.sqrt(sq(me.x - him.x) + sq(me.z - him.z));
+        List<Candidate> found = new ArrayList<>();
+        for (TreeSpot spot : around(level, me, 0, reach)) {
+            double gap = apart(spot, him);
+            if (gap < Math.min(now + 2, 13)) {
+                continue;
+            }
+            double way = apart(spot, me);
+            // more than zero if it lies in his direction
+            double towards =
+                ((spot.x() - me.x) * (him.x - me.x) + (spot.z() - me.z) * (him.z - me.z)) / Math.max(1, now);
+            double score = Math.min(gap, 24) * 0.3 - way - Math.max(0, towards) - spot.low() * 3;
+            found.add(new Candidate(spot, score + (spot.half() > 0.6 ? 3 : 0)));
+        }
+        found.sort((a, b) -> Double.compare(b.score, a.score));
+        int paths = 0;
+        for (Candidate c : found) {
+            Vec3 stand = c.spot.behind(level, him);
+            if (stand == null) {
+                continue;
+            }
+            if (reachable.test(stand)) {
+                return c.spot;
+            }
+            if (++paths == 6) {
+                break;
+            }
+        }
+        return null;
+    }
+
     private record Candidate(TreeSpot spot, double score) {}
+
+    private static double apart(TreeSpot spot, Vec3 p) {
+        return Math.sqrt(sq(spot.x() - p.x) + sq(spot.z() - p.z));
+    }
+
+    private static List<TreeSpot> around(ServerLevel level, Vec3 middle, double min, double max) {
+        List<TreeSpot> trees = new ArrayList<>();
+        Set<Long> seen = new HashSet<>();
+        int mx = (int) Math.floor(middle.x);
+        int mz = (int) Math.floor(middle.z);
+        int r = (int) Math.ceil(max);
+        int y = (int) Math.round(middle.y);
+        for (int cx = (mx - r) >> 4; cx <= (mx + r) >> 4; cx++) {
+            for (int cz = (mz - r) >> 4; cz <= (mz + r) >> 4; cz++) {
+                LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
+                if (chunk == null) {
+                    continue;
+                }
+                for (int i = 0; i < 256; i++) {
+                    int x = (cx << 4) + (i & 15);
+                    int z = (cz << 4) + (i >> 4);
+                    double d = Math.sqrt(sq(x + 0.5 - middle.x) + sq(z + 0.5 - middle.z));
+                    if (d < min || d > max) {
+                        continue;
+                    }
+                    // this heightmap skips leaves, so a tree gives its top log
+                    int top = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x & 15, z & 15);
+                    if (Math.abs(top - y) < 48 && log(chunk.getBlockState(new BlockPos(x, top, z)))) {
+                        TreeSpot spot = probe(level, x, z, top, y, seen);
+                        if (spot != null) {
+                            trees.add(spot);
+                        }
+                    }
+                }
+            }
+        }
+        return trees;
+    }
 
     private static int sight(
         ServerLevel level,

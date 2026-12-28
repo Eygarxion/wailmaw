@@ -218,7 +218,7 @@ public final class WailmawAnimator implements WailmawEntity.ClientBrain {
         return switch (to) {
             case PEEK -> 0.95F;
             case HIDE -> from == WailmawState.PEEK ? 0.34F : 0.7F;
-            case QUAD, CHASE -> 0.25F;
+            case QUAD, CHASE, SNEAK -> 0.25F;
             default -> 0.45F;
         };
     }
@@ -319,7 +319,7 @@ public final class WailmawAnimator implements WailmawEntity.ClientBrain {
         float look = dying
             ? 0
             : switch (state) {
-                  case ROAM -> mob.crouch() >= 1 ? 0.4F : 1;
+                  case ROAM, SNEAK -> mob.crouch() >= 1 ? 0.4F : 1;
                   case CHASE, QUAD -> 0.75F;
                   case PEEK -> 0.45F;
                   case RISE, STUMBLE, SCREAM -> 0.35F;
@@ -328,7 +328,7 @@ public final class WailmawAnimator implements WailmawEntity.ClientBrain {
         lookYaw += (Math.clamp(Mth.wrapDegrees(mob.yHeadRot - mob.yBodyRot), -70, 70) * look - lookYaw) * 0.35F;
         lookPitch += (Math.clamp(mob.getXRot(), -45, 40) * look - lookPitch) * 0.3F;
         boolean near = mob.watched() != null && mob.watched().distanceToSqr(mob) < 900;
-        boolean stands = state == WailmawState.ROAM && speed < 0.02F && mob.crouch() == 0;
+        boolean stands = state.walking() && speed < 0.02F && mob.crouch() == 0;
         stare += ((stands && near ? 1 : 0) - stare) * 0.12F;
 
         drip(swims);
@@ -485,6 +485,13 @@ public final class WailmawAnimator implements WailmawEntity.ClientBrain {
                     }
                 }
             }
+            case SNEAK -> {
+                if (speed > 0.06F && low >= 1) {
+                    crossed(clip("quad_gallop"), prevQuad, quadPhase, true);
+                } else if (speed > 0.06F) {
+                    crossed(clip("run"), prevRun, runPhase, true);
+                }
+            }
             case CHASE -> {
                 if (speed > 0.06F) {
                     if (wet > 0.5F) {
@@ -601,8 +608,9 @@ public final class WailmawAnimator implements WailmawEntity.ClientBrain {
 
     private void step(SoundEvent sound, float volume, float pitch, float shake, float reach, int dust) {
         Level level = mob.level();
-        sound(sound, volume, pitch);
-        if (shake > 0) {
+        boolean quiet = mob.getState() == WailmawState.SNEAK;
+        sound(sound, quiet ? volume * 0.6F : volume, pitch);
+        if (shake > 0 && !quiet) {
             WailmawClient.shake(mob.position(), shake, reach, 7);
         }
         BlockPos below = BlockPos.containing(mob.getX(), mob.getY() - 0.2, mob.getZ());
@@ -668,7 +676,16 @@ public final class WailmawAnimator implements WailmawEntity.ClientBrain {
                     out.blend(b, w, null);
                 }
                 if (low > 0) {
-                    underBranches(low, w, clock, Mth.lerp(pt, prevCreep, creepPhase), out);
+                    underBranches(low, w, clock, "quad_creep", pt, out);
+                }
+            }
+            case SNEAK -> {
+                sample("idle", clock, out);
+                phase("run", Mth.lerp(pt, prevRun, runPhase), b);
+                float w = ramp(v, 0.01F, 0.09F);
+                out.blend(b, w, null);
+                if (low > 0) {
+                    underBranches(low, w, clock, "quad_gallop", pt, out);
                 }
             }
             case PEEK, HIDE -> {
@@ -722,21 +739,22 @@ public final class WailmawAnimator implements WailmawEntity.ClientBrain {
     }
 
     // 0.5: head down, 1: on all fours, 2: on its belly
-    private void underBranches(float low, float moving, float clock, float phase, RigPose out) {
+    private void underBranches(float low, float moving, float clock, String gait, float pt, RigPose out) {
         RigClip duck = clip("duck");
         if (low < 1 && duck != null) {
             duck.sample(0, b);
             out.add(b, duck, Math.min(1, low * 2));
         }
         if (low > 0.5F && low < 2) {
+            boolean creeps = gait.equals("quad_creep");
             sample("quad_idle", clock, b);
-            phase("quad_creep", phase, c);
+            phase(gait, creeps ? Mth.lerp(pt, prevCreep, creepPhase) : Mth.lerp(pt, prevQuad, quadPhase), c);
             b.blend(c, moving, null);
             out.blend(b, ramp(low, 0.5F, 1), null);
         }
         if (low > 1) {
             sample("crawl_idle", clock, b);
-            phase("crawl", phase, c);
+            phase("crawl", Mth.lerp(pt, prevCreep, creepPhase), c);
             b.blend(c, moving, null);
             out.blend(b, ramp(low, 1, 2), null);
         }

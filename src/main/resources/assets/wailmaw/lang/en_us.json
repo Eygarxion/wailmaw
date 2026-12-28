@@ -28,6 +28,7 @@
   "wailmaw.configuration.effects": "Effects",
   "wailmaw.configuration.nightChance": "Chance to come",
   "wailmaw.configuration.treeSearchRadius": "Tree search radius",
+  "wailmaw.configuration.noticeDistance": "Notice distance",
   "wailmaw.configuration.triggerDistance": "Trigger distance",
   "wailmaw.configuration.crySecondsMin": "Pause between cries (min)",
   "wailmaw.configuration.crySecondsMax": "Pause between cries (max)",

@@ -11,7 +11,9 @@ public enum WailmawState {
     RISE(true),
     POUNCE(true),
     FEED(true),
-    DAWN(false);
+    DAWN(false),
+    // it has noticed somebody and gets behind a tree
+    SNEAK(false);
 
     private static final WailmawState[] VALUES = values();
     public final boolean low;
@@ -22,6 +24,11 @@ public enum WailmawState {
 
     public static WailmawState byId(int id) {
         return id >= 0 && id < VALUES.length ? VALUES[id] : ROAM;
+    }
+
+    // on its way through the forest, it ducks under branches
+    public boolean walking() {
+        return this == ROAM || this == SNEAK;
     }
 
     public boolean stalking() {

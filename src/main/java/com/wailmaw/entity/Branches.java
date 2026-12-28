@@ -81,8 +81,7 @@ class Branches {
             brush(level);
         }
         look(level);
-        float low = room >= TALL ? 0 : room == 5 ? 0.5F : room == 4 ? 1 : room == 3 ? 1.4F : 2;
-        if (low == 0) {
+        if (room == TALL) {
             patience = 3 + mob.getRandom().nextInt(7);
         } else if (
             strong && !leaves.isEmpty() && !mob.getNavigation().isDone() && (room < 2 || (!roof && crowd <= patience))
@@ -90,13 +89,30 @@ class Branches {
             grab();
             return true;
         }
+        duck();
+        return false;
+    }
+
+    // no time to stop for a branch
+    void hurry(ServerLevel level) {
+        letGo();
+        dir = heading();
+        if (smasher.mayTear(level)) {
+            smasher.breakThrough(level);
+            brush(level);
+        }
+        look(level);
+        duck();
+    }
+
+    private void duck() {
+        float low = room >= TALL ? 0 : room == 5 ? 0.5F : room == 4 ? 1 : room == 3 ? 1.4F : 2;
         if (low >= mob.crouch()) {
             stayLow = 25;
             mob.setLow(low);
         } else if (--stayLow < 0) {
             mob.setLow(low);
         }
-        return false;
     }
 
     // what touches the body gives way
@@ -121,7 +137,7 @@ class Branches {
                     );
                     if (level.getBlockState(p).is(BlockTags.LEAVES)) {
                         smasher.breakBlock(level, p, false);
-                        if (++broken >= (mob.getState().hunting() ? 10 : 3)) {
+                        if (++broken >= (mob.getState() == WailmawState.ROAM ? 3 : 10)) {
                             return;
                         }
                     }
