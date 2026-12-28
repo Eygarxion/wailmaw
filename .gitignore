@@ -1,5 +1,27 @@
+# Gradle
 .gradle/
 build/
-__pycache__/
-tools/kit/native.*
-!tools/kit/native.c
+out/
+run/
+runs/
+# IDEs
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.classpath
+.project
+.settings/
+bin/
+# local overrides (paths to an installed game, credentials)
+local.properties
+gradle-local.properties
+# OS
+.DS_Store
+Thumbs.db
+# game data that must never be committed
+logs/
+crash-reports/
+saves/
+*.log

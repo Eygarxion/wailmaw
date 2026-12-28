@@ -1,38 +1,41 @@
-// Build and copy the jar to the mods folder:  gradlew.bat install
-// Compiles against the game files CurseForge already downloaded, nothing else is fetched except Gradle itself.
 plugins {
     id 'java'
+    id 'net.neoforged.moddev' version '2.0.151'
 }
 
-version = '1.0.0'
-
-// <CurseForge>/minecraft/Install/libraries, or pass gradlew.bat install -PcurseforgeLibraries=D:/.../Install/libraries
-def libraries = file(findProperty('curseforgeLibraries') ?: '../../../Install/libraries')
-def jars = file('gradle/classpath.txt').readLines().collect { it.trim() }.findAll { it && !it.startsWith('#') }.collect { new File(libraries, it) }
+group = mod_group_id
+version = mod_version
+base { archivesName = "${mod_id}-neoforge-${minecraft_version}" }
 
 java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
-    }
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+    withSourcesJar()
 }
 
-dependencies {
-    compileOnly files(jars)
+neoForge {
+    version = neo_version
+    runs {
+        client { client() }
+        server { server(); programArgument '--nogui' }
+    }
+    mods {
+        "${mod_id}" { sourceSet(sourceSets.main) }
+    }
 }
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
-    options.compilerArgs += ['-proc:none']
-    doFirst {
-        def missing = jars.findAll { !it.exists() }
-        if (missing) {
-            throw new GradleException("Library not found: ${missing[0]}\nNeoForge 21.1.268 (Minecraft 1.21.1) has to be installed through CurseForge.")
-        }
-    }
+    options.release = 21
 }
 
-tasks.register('install', Copy) {
-    description = 'Builds the mod and puts it into the mods folder of the profile.'
-    from tasks.named('jar')
-    into file('../mods')
+processResources {
+    def values = [version: project.version]
+    inputs.properties values
+    filesMatching('META-INF/neoforge.mods.toml') { expand values }
+}
+
+jar {
+    manifest {
+        attributes('Implementation-Title': 'Wailmaw', 'Implementation-Version': project.version, 'Implementation-Vendor': 'Eygarxion')
+    }
 }
