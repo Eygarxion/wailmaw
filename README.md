@@ -38,7 +38,7 @@ A horror mod for Minecraft 1.21.1 on NeoForge. On some nights something stands b
 - Glass, doors, fences and leaves do not stop it. Water does not either: it swims, dives and pulls itself up on the bank.
 - When you sleep while it is around, one of your pets may not live to see the morning. You can bury what is left.
 - 480 health. If you kill it, it leaves its skull and a music disc behind. The skull goes on the floor, on a wall or on two sticks to make the Wailmaw Maul.
-- Blood, bones and claw marks as blocks for builders.
+- Blood, claw marks and remains as blocks for builders, in creative mode only.
 - All sounds and the music were made for this mod.
 
 ## Requirements

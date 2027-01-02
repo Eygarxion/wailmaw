@@ -114,9 +114,9 @@ public final class ModContent {
         BLOOD_SMEAR = decal("blood_smear"),
         BLOODY_HANDPRINT = decal("bloody_handprint"),
         CLAW_MARKS = decal("claw_marks");
-    public static final Supplier<GoreBlock> GORE_PILE = block("gore_pile", p -> new GoreBlock(p, 6), gore()),
-        BONE_PILE = block("bone_pile", p -> new GoreBlock(p, 5), gore().sound(BONES).mapColor(MapColor.SAND)),
-        TORN_RIBCAGE = block("torn_ribcage", p -> new GoreBlock(p, 11), gore().sound(BONES).mapColor(MapColor.SAND));
+    public static final Supplier<GoreBlock> GORE_PILE = block("gore_pile", p -> new GoreBlock(p, 6), remains()),
+        BONE_PILE = block("bone_pile", p -> new GoreBlock(p, 5), remains().sound(BONES).mapColor(MapColor.SAND)),
+        TORN_RIBCAGE = block("torn_ribcage", p -> new GoreBlock(p, 11), remains().sound(BONES).mapColor(MapColor.SAND));
     public static final Supplier<SkullTrophyBlock> WAILMAW_SKULL = block(
         "wailmaw_skull",
         SkullTrophyBlock::new,
@@ -182,18 +182,23 @@ public final class ModContent {
     }
 
     private static Supplier<BloodDecalBlock> decal(String name) {
-        return block(
-            name,
-            BloodDecalBlock::new,
-            BlockBehaviour.Properties.of()
-                .mapColor(MapColor.COLOR_RED)
-                .replaceable()
-                .noCollission()
-                .strength(0.15F)
-                .sound(FLESH)
-                .noOcclusion()
-                .pushReaction(PushReaction.DESTROY)
-        );
+        return block(name, BloodDecalBlock::new, stain());
+    }
+
+    private static BlockBehaviour.Properties stain() {
+        return BlockBehaviour.Properties.of()
+            .mapColor(MapColor.COLOR_RED)
+            .replaceable()
+            .noCollission()
+            .strength(0.15F)
+            .sound(FLESH)
+            .noOcclusion()
+            .noLootTable()
+            .pushReaction(PushReaction.DESTROY);
+    }
+
+    private static BlockBehaviour.Properties remains() {
+        return gore().noLootTable();
     }
 
     private static BlockBehaviour.Properties gore() {

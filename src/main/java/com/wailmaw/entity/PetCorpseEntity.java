@@ -219,7 +219,8 @@ public class PetCorpseEntity extends Entity {
         playSound(ModContent.GORE_BREAK.get(), 0.8F, 0.9F + random.nextFloat() * 0.2F);
         if (++hits >= 3 || player.isCreative()) {
             if (!player.isCreative()) {
-                spawnAtLocation(new ItemStack(Items.BONE, 1 + random.nextInt(2)));
+                spawnAtLocation(new ItemStack(Items.BONE, 1 + random.nextInt(3)));
+                spawnAtLocation(new ItemStack(Items.ROTTEN_FLESH, 1 + random.nextInt(3)));
             }
             discard();
         }
